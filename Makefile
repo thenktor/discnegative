@@ -103,7 +103,7 @@ endif
 bin/$(NAME): $(SRCS) $(ICONS) $(GIT_STATE)
 	@mkdir -p bin/
 	@echo "Building..."
-	go build -tags $(TAGS) -ldflags "$(GO_LDFLAGS)" -o bin/$(NAME)
+	go build -trimpath -tags $(TAGS) -ldflags "$(GO_LDFLAGS)" -o bin/$(NAME)
 
 # FyneApp.toml is generated from the template (it is not tracked by git, since
 # tools like `fyne package` modify it, e.g. by incrementing Build). Version and
