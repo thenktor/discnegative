@@ -43,10 +43,11 @@ type ListHeader struct {
 	OnColumnVisibilityChanged   func(int, bool)
 	OnColumnVisibilityMenuShown func(*widget.PopUp)
 
-	sort          ListHeaderSort
-	columns       []ListColumn
-	columnVisible []bool
-	columnsLayout *layouts.ColumnsLayout
+	sort           ListHeaderSort
+	columns        []ListColumn
+	columnVisible  []bool
+	columnDisabled []bool
+	columnsLayout  *layouts.ColumnsLayout
 
 	columnsContainer *fyne.Container
 	container        *fyne.Container
@@ -60,6 +61,7 @@ func NewListHeader(cols []ListColumn, layout *layouts.ColumnsLayout) *ListHeader
 		columnsContainer: container.New(layout),
 	}
 	l.columnVisible = make([]bool, len(cols))
+	l.columnDisabled = make([]bool, len(cols))
 	for i := range l.columnVisible {
 		l.columnVisible[i] = true
 	}
@@ -76,6 +78,9 @@ func (l *ListHeader) SetColumnVisible(colNum int, visible bool) {
 		log.Println("error: ListHeader.SetColumnVisible: column index out of range")
 		return
 	}
+	if visible && l.columnDisabled[colNum] {
+		visible = false
+	}
 	if visible {
 		l.columnsContainer.Objects[colNum].Show()
 	} else {
@@ -83,6 +88,24 @@ func (l *ListHeader) SetColumnVisible(colNum int, visible bool) {
 	}
 	l.columnVisible[colNum] = visible
 	l.columnsContainer.Refresh()
+}
+
+// SetColumnDisabled hides a column and removes it from the column visibility menu.
+// A disabled column cannot be made visible again until it is re-enabled.
+func (l *ListHeader) SetColumnDisabled(colNum int, disabled bool) {
+	if colNum >= len(l.columns) {
+		log.Println("error: ListHeader.SetColumnDisabled: column index out of range")
+		return
+	}
+	if l.columnDisabled[colNum] == disabled {
+		return
+	}
+	l.columnDisabled[colNum] = disabled
+	if disabled {
+		l.SetColumnVisible(colNum, false)
+	}
+	// Rebuild the visibility menu on next use so disabled columns are omitted.
+	l.popUpMenu = nil
 }
 
 func (l *ListHeader) buildColumns() {
@@ -137,14 +160,14 @@ func (l *ListHeader) setupPopUpMenu() {
 	if l.popUpMenu == nil {
 		l.popUpMenu = container.New(layout.NewCustomPaddedVBoxLayout(theme.Padding() - 10))
 		for i, c := range l.columns {
-			if c.CanToggleVisible {
+			if c.CanToggleVisible && !l.columnDisabled[i] {
 				l.popUpMenu.Add(widget.NewCheck(c.Text, l.createOnChangedCallbk(i)))
 			}
 		}
 	}
 	objIdx := 0
 	for i, col := range l.columns {
-		if col.CanToggleVisible {
+		if col.CanToggleVisible && !l.columnDisabled[i] {
 			l.popUpMenu.Objects[objIdx].(*widget.Check).Checked = l.columnVisible[i]
 			objIdx++
 		}
@@ -153,6 +176,9 @@ func (l *ListHeader) setupPopUpMenu() {
 
 func (l *ListHeader) createOnChangedCallbk(colNum int) func(bool) {
 	return func(val bool) {
+		if l.columnDisabled[colNum] {
+			return
+		}
 		l.columnVisible[colNum] = val
 		l.SetColumnVisible(colNum, val)
 		if l.OnColumnVisibilityChanged != nil {

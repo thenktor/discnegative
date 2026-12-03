@@ -625,6 +625,22 @@ func (s *SettingsDialog) createAppearanceTab(window fyne.Window) *container.TabI
 
 	nowPlayingBackground := widget.NewCheckWithData(lang.L("Use blurred album cover for Now Playing page background"), binding.BindBool(&s.config.NowPlayingConfig.UseBackgroundImage))
 
+	disableFavoriteButton := widget.NewCheck(lang.L("Disable favorite (heart) button for tracks"), func(b bool) {
+		s.config.Application.DisableFavoriteButton = b
+		if s.OnPageNeedsRefresh != nil {
+			s.OnPageNeedsRefresh()
+		}
+	})
+	disableFavoriteButton.Checked = s.config.Application.DisableFavoriteButton
+
+	disableRatings := widget.NewCheck(lang.L("Disable 5-star ratings for tracks"), func(b bool) {
+		s.config.Application.DisableRatings = b
+		if s.OnPageNeedsRefresh != nil {
+			s.OnPageNeedsRefresh()
+		}
+	})
+	disableRatings.Checked = s.config.Application.DisableRatings
+
 	useRoundedImageCorners := widget.NewCheck(lang.L("Use rounded image corners"), func(b bool) {
 		s.config.Theme.UseRoundedImageCorners = b
 		if s.OnPageNeedsRefresh != nil {
@@ -646,6 +662,8 @@ func (s *SettingsDialog) createAppearanceTab(window fyne.Window) *container.TabI
 		s.newSectionSeparator(),
 		nowPlayingBackground,
 		useRoundedImageCorners,
+		disableFavoriteButton,
+		disableRatings,
 		s.newSectionSeparator(),
 		widget.NewRichText(&widget.TextSegment{Text: lang.L("Application font"), Style: util.BoldRichTextStyle}),
 		container.New(layout.NewFormLayout(),

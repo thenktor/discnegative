@@ -9,10 +9,18 @@ import (
 )
 
 type TrackContextMenu struct {
-	ratingSubmenu     *fyne.MenuItem
-	shareMenuItem     *fyne.MenuItem
-	songRadioMenuItem *fyne.MenuItem
-	infoMenuItem      *fyne.MenuItem
+	ratingSubmenu      *fyne.MenuItem
+	shareMenuItem      *fyne.MenuItem
+	songRadioMenuItem  *fyne.MenuItem
+	infoMenuItem       *fyne.MenuItem
+	favoriteMenuItem   *fyne.MenuItem
+	unfavoriteMenuItem *fyne.MenuItem
+
+	// items that can be hidden entirely when the feature is disabled
+	leadingItems    []*fyne.MenuItem // items before the favorite/rating section
+	auxItems        []*fyne.MenuItem
+	disableRating   bool
+	disableFavorite bool
 
 	OnPlay          func(shuffle bool)
 	OnAddToQueue    func(next bool)
@@ -30,6 +38,7 @@ func NewTrackContextMenu(disablePlaybackMenu bool, auxItems []*fyne.MenuItem) *T
 	tcm := &TrackContextMenu{}
 
 	tcm.menu = fyne.NewMenu("")
+	tcm.auxItems = auxItems
 	tcm.songRadioMenuItem = fyne.NewMenuItem(lang.L("Play song radio"), func() {
 		if tcm.OnPlaySongRadio != nil {
 			tcm.OnPlaySongRadio()
@@ -61,7 +70,7 @@ func NewTrackContextMenu(disablePlaybackMenu bool, auxItems []*fyne.MenuItem) *T
 			}
 		})
 		add.Icon = theme.ContentAddIcon()
-		tcm.menu.Items = append(tcm.menu.Items,
+		tcm.leadingItems = append(tcm.leadingItems,
 			play, shuffle, playNext, add, tcm.songRadioMenuItem)
 	}
 	playlist := fyne.NewMenuItem(lang.L("Add to playlist")+"...", func() {
@@ -88,36 +97,67 @@ func NewTrackContextMenu(disablePlaybackMenu bool, auxItems []*fyne.MenuItem) *T
 		}
 	})
 	unfavorite.Icon = myTheme.NotFavoriteIcon
-	tcm.menu.Items = append(tcm.menu.Items, fyne.NewMenuItemSeparator(),
-		playlist, tcm.infoMenuItem)
+	tcm.favoriteMenuItem = favorite
+	tcm.unfavoriteMenuItem = unfavorite
+	tcm.leadingItems = append(tcm.leadingItems,
+		fyne.NewMenuItemSeparator(), playlist, tcm.infoMenuItem)
 	tcm.shareMenuItem = fyne.NewMenuItem(lang.L("Share")+"...", func() {
 		if tcm.OnShare != nil {
 			tcm.OnShare()
 		}
 	})
 	tcm.shareMenuItem.Icon = myTheme.ShareIcon
-	tcm.menu.Items = append(tcm.menu.Items, tcm.shareMenuItem)
+	tcm.leadingItems = append(tcm.leadingItems, tcm.shareMenuItem)
 	if disablePlaybackMenu {
-		tcm.menu.Items = append(tcm.menu.Items, tcm.songRadioMenuItem)
+		tcm.leadingItems = append(tcm.leadingItems, tcm.songRadioMenuItem)
 	}
-	tcm.menu.Items = append(tcm.menu.Items, fyne.NewMenuItemSeparator())
-	tcm.menu.Items = append(tcm.menu.Items, favorite, unfavorite)
 	tcm.ratingSubmenu = NewRatingSubmenu(func(rating int) {
 		if tcm.OnSetRating != nil {
 			tcm.OnSetRating(rating)
 		}
 	})
-	tcm.menu.Items = append(tcm.menu.Items, tcm.ratingSubmenu)
-	if len(auxItems) > 0 {
-		tcm.menu.Items = append(tcm.menu.Items, fyne.NewMenuItemSeparator())
-		tcm.menu.Items = append(tcm.menu.Items, auxItems...)
-	}
+	tcm.rebuildItems()
 
 	return tcm
 }
 
-func (tcm *TrackContextMenu) SetRatingDisabled(disabled bool) {
-	tcm.ratingSubmenu.Disabled = disabled
+// rebuildItems (re)builds the menu item list, omitting the favorite and
+// rating entries entirely while those features are disabled.
+func (tcm *TrackContextMenu) rebuildItems() {
+	items := make([]*fyne.MenuItem, 0, len(tcm.leadingItems)+4+len(tcm.auxItems))
+	items = append(items, tcm.leadingItems...)
+	if !tcm.disableFavorite || !tcm.disableRating {
+		items = append(items, fyne.NewMenuItemSeparator())
+	}
+	if !tcm.disableFavorite {
+		items = append(items, tcm.favoriteMenuItem, tcm.unfavoriteMenuItem)
+	}
+	if !tcm.disableRating {
+		items = append(items, tcm.ratingSubmenu)
+	}
+	if len(tcm.auxItems) > 0 {
+		items = append(items, fyne.NewMenuItemSeparator())
+		items = append(items, tcm.auxItems...)
+	}
+	tcm.menu.Items = items
+}
+
+// SetRatingVisible sets whether the rating entries are shown in the menu.
+func (tcm *TrackContextMenu) SetRatingVisible(visible bool) {
+	if tcm.disableRating == !visible {
+		return
+	}
+	tcm.disableRating = !visible
+	tcm.rebuildItems()
+}
+
+// SetFavoriteVisible sets whether the favorite entries are shown in the menu.
+func (tcm *TrackContextMenu) SetFavoriteVisible(visible bool) {
+	if tcm.disableFavorite == !visible {
+		return
+	}
+	tcm.disableFavorite = !visible
+	tcm.rebuildItems()
 }
 
 func (tcm *TrackContextMenu) SetShareDisabled(disabled bool) {

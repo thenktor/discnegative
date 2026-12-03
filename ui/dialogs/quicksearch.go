@@ -17,6 +17,9 @@ type QuickSearch struct {
 	results      []*mediaprovider.SearchResult
 	mp           mediaprovider.MediaProvider
 
+	DisableRating   bool
+	DisableFavorite bool
+
 	OnPlay          func(t mediaprovider.ContentType, id string, item any, shuffle bool)
 	OnAddToQueue    func(t mediaprovider.ContentType, id string, item any, next bool)
 	OnAddToPlaylist func(t mediaprovider.ContentType, id string, item any)
@@ -56,6 +59,8 @@ func (q *QuickSearch) showMenu(idx int, pos fyne.Position) {
 	switch cType {
 	case mediaprovider.ContentTypeTrack:
 		menu := util.NewTrackContextMenu(false, nil)
+		menu.SetRatingVisible(!q.DisableRating)
+		menu.SetFavoriteVisible(!q.DisableFavorite)
 		menu.OnPlay = func(shuffle bool) {
 			q.OnPlay(cType, id, item, shuffle)
 		}

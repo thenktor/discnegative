@@ -14,6 +14,8 @@ import (
 
 func (c *Controller) ShowQuickSearch() {
 	qs := dialogs.NewQuickSearch(c.App.ServerManager.Server, c.App.ImageManager)
+	qs.DisableRating = c.App.Config.Application.DisableRatings
+	qs.DisableFavorite = c.App.Config.Application.DisableFavoriteButton
 	pop := widget.NewModalPopUp(container.NewPadded(qs.SearchDialog), c.MainWindow.Canvas())
 	qs.SetOnDismiss(func() {
 		pop.Hide()

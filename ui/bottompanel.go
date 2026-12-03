@@ -24,7 +24,8 @@ type BottomPanel struct {
 
 	container *fyne.Container
 
-	cfg *backend.Config
+	cfg     *backend.Config
+	canRate bool
 }
 
 var _ fyne.Widget = (*BottomPanel)(nil)
@@ -52,6 +53,8 @@ func NewBottomPanel(pm *backend.PlaybackManager, im *backend.ImageManager, contr
 
 	bp.NowPlaying = widgets.NewNowPlayingCard()
 	bp.NowPlaying.ShowAlbumYear = cfg.AlbumsPage.ShowYears
+	bp.NowPlaying.DisableFavorite = cfg.Application.DisableFavoriteButton
+	bp.updateNowPlayingDisabledFeatures()
 	bp.NowPlaying.OnCoverTapped = func() {
 		contr.NavigateTo(controller.NowPlayingRoute())
 	}
@@ -156,8 +159,21 @@ func (bp *BottomPanel) onRadioMetadataChange(radioName, title, artist string) {
 	})
 }
 
+// SetCanRate records whether the connected server supports track ratings and
+// updates the now playing card accordingly. Called on (re)connect to a server.
+func (bp *BottomPanel) SetCanRate(canRate bool) {
+	bp.canRate = canRate
+	bp.updateNowPlayingDisabledFeatures()
+}
+
+func (bp *BottomPanel) updateNowPlayingDisabledFeatures() {
+	bp.NowPlaying.DisableRating = !bp.canRate || bp.cfg.Application.DisableRatings
+	bp.NowPlaying.DisableFavorite = bp.cfg.Application.DisableFavoriteButton
+}
+
 func (bp *BottomPanel) Refresh() {
 	bp.NowPlaying.ShowAlbumYear = bp.cfg.AlbumsPage.ShowYears
+	bp.updateNowPlayingDisabledFeatures()
 	bp.BaseWidget.Refresh()
 }
 

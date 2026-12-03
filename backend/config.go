@@ -62,6 +62,8 @@ type AppConfig struct {
 	SidebarTab                  string
 
 	PreventScreensaverOnNowPlayingPage bool
+	DisableFavoriteButton              bool
+	DisableRatings                     bool
 
 	FontNormalTTF string
 	FontBoldTTF   string
@@ -217,6 +219,8 @@ func DefaultConfig(appVersionTag string) *Config {
 			EnableOSMediaPlayerAPIs:            true,
 			SidebarWidthFraction:               0.8,
 			PreventScreensaverOnNowPlayingPage: false,
+			DisableFavoriteButton:              false,
+			DisableRatings:                     true,
 		},
 		AlbumPage: AlbumPageConfig{
 			TracklistColumns: []string{"Artist", "Time", "Plays", "Favorite", "Rating"},

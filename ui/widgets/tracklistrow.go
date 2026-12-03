@@ -390,8 +390,10 @@ func (t *tracklistRowBase) create(tracklist *Tracklist) {
 	favorite := NewFavoriteIcon()
 	favorite.OnTapped = t.toggleFavorited
 	t.favorite = container.NewCenter(favorite)
+	t.favorite.Hidden = t.tracklist.Options.DisableFavorite
 	t.rating = NewStarRating()
 	t.rating.IsDisabled = t.tracklist.Options.DisableRating
+	t.rating.Hidden = t.tracklist.Options.DisableRating
 	t.rating.StarSize = 16
 	t.rating.OnRatingChanged = t.setTrackRating
 	t.plays = util.NewTrailingAlignLabel()
@@ -474,6 +476,12 @@ func (t *tracklistRowBase) needsUpdate(tm *util.TrackListModel, rowNum int) bool
 		return true
 	}
 	if t.rating.IsDisabled != t.tracklist.Options.DisableRating {
+		return true
+	}
+	if t.rating.Hidden != t.tracklist.Options.DisableRating {
+		return true
+	}
+	if t.favorite.Hidden != t.tracklist.Options.DisableFavorite {
 		return true
 	}
 	if isPlaying := t.tracklist.nowPlayingID == tr.ID; isPlaying != t.isPlaying {
@@ -580,6 +588,12 @@ func (t *tracklistRowBase) doUpdate(tm *util.TrackListModel, rowNum int) {
 	if t.rating.IsDisabled != t.tracklist.Options.DisableRating {
 		t.rating.IsDisabled = t.tracklist.Options.DisableRating
 		t.rating.Refresh()
+	}
+	if t.rating.Hidden != t.tracklist.Options.DisableRating {
+		t.rating.Hidden = t.tracklist.Options.DisableRating
+	}
+	if t.favorite.Hidden != t.tracklist.Options.DisableFavorite {
+		t.favorite.Hidden = t.tracklist.Options.DisableFavorite
 	}
 
 	if fullRefresh {

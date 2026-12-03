@@ -308,6 +308,11 @@ func (a *FavoritesPage) Refresh() {
 	if a.albumGrid != nil {
 		a.albumGrid.ShowSuffix = a.cfg.ShowAlbumYears
 	}
+	if tl := a.tracklistOrNil(); tl != nil {
+		_, canRate := a.mp.(mediaprovider.SupportsRating)
+		tl.SetDisabledFeatures(!canRate || a.contr.App.Config.Application.DisableRatings,
+			a.contr.App.Config.Application.DisableFavoriteButton)
+	}
 	a.BaseWidget.Refresh()
 }
 
@@ -442,6 +447,8 @@ func (a *FavoritesPage) onShowFavoriteSongs() {
 				tracklist.Options.DisableRating = !canRate
 				tracklist.Options.DisableSharing = !canShare
 				tracklist.SetVisibleColumns(a.cfg.TracklistColumns)
+				tracklist.SetDisabledFeatures(!canRate || a.contr.App.Config.Application.DisableRatings,
+					a.contr.App.Config.Application.DisableFavoriteButton)
 				tracklist.SetSorting(a.trackSort)
 				tracklist.OnVisibleColumnsChanged = func(cols []string) {
 					a.cfg.TracklistColumns = cols

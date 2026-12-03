@@ -1,5 +1,10 @@
 # Change Log
 
+## [Unreleased]
+
+### Added
+- Settings to hide the track favorite (heart) button and 5-star track ratings, in the Now Playing view, tracklists, and context menus
+
 ## [0.22.1]
 
 ### Added

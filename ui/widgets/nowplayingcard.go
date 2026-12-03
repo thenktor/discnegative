@@ -23,15 +23,21 @@ import (
 type NowPlayingCard struct {
 	widget.BaseWidget
 
-	DisableRating bool
-	ShowAlbumYear bool
+	DisableRating   bool
+	DisableFavorite bool
+	ShowAlbumYear   bool
 
-	trackName  *OptionHyperlink
-	artistName *MultiHyperlink
-	albumName  *MultiHyperlink
-	cover      *ImagePlaceholder
-	menu       *widget.PopUpMenu
-	ratingMenu *fyne.MenuItem
+	trackName      *OptionHyperlink
+	artistName     *MultiHyperlink
+	albumName      *MultiHyperlink
+	cover          *ImagePlaceholder
+	menu           *widget.PopUpMenu
+	ratingMenu     *fyne.MenuItem
+	favoriteMenu   *fyne.MenuItem
+	unfavoriteMenu *fyne.MenuItem
+	playlistMenu   *fyne.MenuItem
+	infoMenu       *fyne.MenuItem
+	shareMenu      *fyne.MenuItem
 
 	albumYear string
 
@@ -184,22 +190,32 @@ func (n *NowPlayingCard) Refresh() {
 func (n *NowPlayingCard) showMenu(btnPos fyne.Position) {
 	if n.menu == nil {
 		n.ratingMenu = util.NewRatingSubmenu(n.onSetRating)
-		favorite := fyne.NewMenuItem(lang.L("Set favorite"), func() { n.onSetFavorite(true) })
-		favorite.Icon = myTheme.FavoriteIcon
-		unfavorite := fyne.NewMenuItem(lang.L("Unset favorite"), func() { n.onSetFavorite(false) })
-		unfavorite.Icon = myTheme.NotFavoriteIcon
-		playlist := fyne.NewMenuItem(lang.L("Add to playlist")+"...", func() { n.onAddToPlaylist() })
-		playlist.Icon = myTheme.PlaylistIcon
-		info := fyne.NewMenuItem(lang.L("Show info")+"...", func() { n.onShowTrackInfo() })
-		info.Icon = theme.InfoIcon()
-		share := fyne.NewMenuItem(lang.L("Share")+"...", func() { n.onShare() })
-		share.Icon = myTheme.ShareIcon
-
-		m := fyne.NewMenu("", favorite, unfavorite, n.ratingMenu, playlist, info, share)
-		n.menu = widget.NewPopUpMenu(m, fyne.CurrentApp().Driver().CanvasForObject(n))
+		n.favoriteMenu = fyne.NewMenuItem(lang.L("Set favorite"), func() { n.onSetFavorite(true) })
+		n.favoriteMenu.Icon = myTheme.FavoriteIcon
+		n.unfavoriteMenu = fyne.NewMenuItem(lang.L("Unset favorite"), func() { n.onSetFavorite(false) })
+		n.unfavoriteMenu.Icon = myTheme.NotFavoriteIcon
+		n.playlistMenu = fyne.NewMenuItem(lang.L("Add to playlist")+"...", func() { n.onAddToPlaylist() })
+		n.playlistMenu.Icon = myTheme.PlaylistIcon
+		n.infoMenu = fyne.NewMenuItem(lang.L("Show info")+"...", func() { n.onShowTrackInfo() })
+		n.infoMenu.Icon = theme.InfoIcon()
+		n.shareMenu = fyne.NewMenuItem(lang.L("Share")+"...", func() { n.onShare() })
+		n.shareMenu.Icon = myTheme.ShareIcon
 	}
+
+	m := fyne.NewMenu("")
+	if !n.DisableFavorite {
+		m.Items = append(m.Items, n.favoriteMenu, n.unfavoriteMenu)
+	}
+	if !n.DisableRating {
+		m.Items = append(m.Items, n.ratingMenu)
+	}
+	if len(m.Items) > 0 {
+		m.Items = append(m.Items, fyne.NewMenuItemSeparator())
+	}
+	m.Items = append(m.Items, n.playlistMenu, n.infoMenu, n.shareMenu)
+	n.menu = widget.NewPopUpMenu(m, fyne.CurrentApp().Driver().CanvasForObject(n))
+
 	menuSize := n.menu.MinSize()
-	n.ratingMenu.Disabled = n.DisableRating
 	btnPos.Y -= (menuSize.Height + theme.Padding()*3)
 	btnPos.X -= menuSize.Width / 2
 	n.menu.ShowAtPosition(btnPos)

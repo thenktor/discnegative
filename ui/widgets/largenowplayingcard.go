@@ -20,15 +20,18 @@ import (
 type LargeNowPlayingCard struct {
 	CaptionedImage
 
-	DisableRating bool
-	ShowAlbumYear bool
+	DisableRating   bool
+	DisableFavorite bool
+	ShowAlbumYear   bool
 
 	isRadio                 bool
+	hasTrack                bool
 	trackName               *widget.RichText
 	artistName              *MultiHyperlink
 	albumName               *MultiHyperlink
 	rating                  *StarRating
 	favorite                *FavoriteIcon
+	favoriteSeparator       *widget.Label
 	ratingFavoriteContainer *fyne.Container
 	cover                   *ImagePlaceholder
 
@@ -57,10 +60,11 @@ func NewLargeNowPlayingCard() *LargeNowPlayingCard {
 	n.cover.ScaleMode = canvas.ImageScaleFastest
 	// set up the layout
 	n.Content = n.cover
+	n.favoriteSeparator = widget.NewLabel("·")
 	n.ratingFavoriteContainer = container.NewHBox(
 		layout.NewSpacer(),
 		n.favorite,
-		widget.NewLabel("·"),
+		n.favoriteSeparator,
 		n.rating,
 		layout.NewSpacer(),
 	)
@@ -133,7 +137,8 @@ func (n *LargeNowPlayingCard) Update(item mediaprovider.MediaItem) {
 		n.albumName.Suffix = ""
 		n.rating.Rating = 0
 		n.favorite.Favorite = false
-		n.ratingFavoriteContainer.Hidden = true
+		n.hasTrack = false
+		n.updateControlsVisibility()
 		n.Refresh()
 		return
 	}
@@ -147,18 +152,25 @@ func (n *LargeNowPlayingCard) Update(item mediaprovider.MediaItem) {
 		n.rating.Rating = tr.Rating
 		n.favorite.Favorite = tr.Favorite
 		n.cover.PlaceholderIcon = myTheme.TracksIcon
-		n.ratingFavoriteContainer.Hidden = false
+		n.hasTrack = true
 		n.isRadio = false
 		n.albumYear = strconv.Itoa(tr.Year)
 	} else if rd, ok := item.(*mediaprovider.RadioStation); ok {
 		n.artistName.BuildSegments([]string{rd.HomePageURL}, []string{rd.HomePageURL})
-		n.ratingFavoriteContainer.Hidden = true
+		n.hasTrack = false
 		n.cover.PlaceholderIcon = myTheme.RadioIcon
 		n.isRadio = true
 		n.albumYear = ""
 	}
 
 	n.Refresh()
+}
+
+func (n *LargeNowPlayingCard) updateControlsVisibility() {
+	n.favorite.Hidden = n.DisableFavorite
+	n.rating.Hidden = n.DisableRating
+	n.favoriteSeparator.Hidden = n.DisableFavorite || n.DisableRating
+	n.ratingFavoriteContainer.Hidden = !n.hasTrack || (n.DisableFavorite && n.DisableRating)
 }
 
 func (n *LargeNowPlayingCard) SetCoverImage(im image.Image) {
@@ -176,5 +188,6 @@ func (n *LargeNowPlayingCard) Refresh() {
 	} else {
 		n.albumName.Suffix = ""
 	}
+	n.updateControlsVisibility()
 	n.BaseWidget.Refresh()
 }

@@ -15,7 +15,8 @@ import (
 type Sidebar struct {
 	widget.BaseWidget
 
-	lm *backend.LyricsManager
+	lm  *backend.LyricsManager
+	cfg *backend.Config
 
 	queueList     *widgets.PlayQueueList
 	lyricsViewer  *widgets.LyricsViewer
@@ -29,12 +30,15 @@ type Sidebar struct {
 	lastPlayPos  float64
 }
 
-func NewSidebar(contr *controller.Controller, pm *backend.PlaybackManager, im *backend.ImageManager, lm *backend.LyricsManager) *Sidebar {
+func NewSidebar(contr *controller.Controller, pm *backend.PlaybackManager, im *backend.ImageManager, lm *backend.LyricsManager, cfg *backend.Config) *Sidebar {
 	s := &Sidebar{
 		lm:        lm,
+		cfg:       cfg,
 		queueList: widgets.NewPlayQueueList(im, false),
 	}
 	s.queueList.Reorderable = true
+	s.queueList.DisableRating = cfg.Application.DisableRatings
+	s.queueList.DisableFavorite = cfg.Application.DisableFavoriteButton
 	contr.ConnectPlayQueuelistActions(s.queueList)
 
 	s.lyricsViewer = widgets.NewLyricsViewer(func(i int) {
@@ -73,6 +77,12 @@ func NewSidebar(contr *controller.Controller, pm *backend.PlaybackManager, im *b
 
 func (s *Sidebar) SelectedIndex() int {
 	return s.tabs.SelectedIndex()
+}
+
+func (s *Sidebar) Refresh() {
+	s.queueList.DisableRating = s.cfg.Application.DisableRatings
+	s.queueList.DisableFavorite = s.cfg.Application.DisableFavoriteButton
+	s.BaseWidget.Refresh()
 }
 
 func (s *Sidebar) SetSelectedIndex(idx int) {

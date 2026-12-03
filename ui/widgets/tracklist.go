@@ -47,6 +47,9 @@ type TracklistOptions struct {
 	// Disables the five star rating widget.
 	DisableRating bool
 
+	// Disables the favorite (heart) widget.
+	DisableFavorite bool
+
 	// Disables the sharing option.
 	DisableSharing bool
 }
@@ -93,6 +96,9 @@ type Tracklist struct {
 	ctxMenu      *util.TrackContextMenu
 	loadingDots  *LoadingDots
 	container    *fyne.Container
+
+	featureColumnWasVisible map[string]bool
+	featureColumnDisabled   map[string]bool
 }
 
 func NewTracklist(tracks []*mediaprovider.Track, im *backend.ImageManager, useCompactRows bool) *Tracklist {
@@ -199,6 +205,11 @@ func (t *Tracklist) Reset() {
 	t.SetLoading(false)
 	t.Clear()
 	t.Options = TracklistOptions{}
+	t.featureColumnWasVisible = nil
+	t.featureColumnDisabled = nil
+	for i := range t.columns {
+		t.hdr.SetColumnDisabled(i, false)
+	}
 	t.ctxMenu = nil
 	t.SetSorting(TracklistSort{})
 }
@@ -241,12 +252,82 @@ func (t *Tracklist) SetVisibleColumns(cols []string) {
 		t.hdr.SetColumnVisible(i, false)
 	}
 	for _, col := range cols {
-		if num := t.ColNumber(col); num < 0 {
+		num := t.ColNumber(col)
+		if num < 0 {
 			log.Printf("Unknown tracklist column %q", col)
-		} else {
-			t.visibleColumns[num] = true
-			t.hdr.SetColumnVisible(num, true)
+			continue
 		}
+		if t.columnDisabledByName(col) {
+			// Remember that the column was requested so it can be restored
+			// when the corresponding feature is enabled again.
+			if t.featureColumnWasVisible == nil {
+				t.featureColumnWasVisible = make(map[string]bool)
+			}
+			t.featureColumnWasVisible[col] = true
+			continue
+		}
+		t.visibleColumns[num] = true
+		t.hdr.SetColumnVisible(num, true)
+	}
+}
+
+// SetDisabledFeatures updates which optional track features are disabled and
+// applies the change to the rating and favorite columns.
+func (t *Tracklist) SetDisabledFeatures(disableRating, disableFavorite bool) {
+	t.Options.DisableRating = disableRating
+	t.Options.DisableFavorite = disableFavorite
+	t.setFeatureColumnDisabled(ColumnRating, disableRating)
+	t.setFeatureColumnDisabled(ColumnFavorite, disableFavorite)
+}
+
+func (t *Tracklist) setFeatureColumnDisabled(name string, disabled bool) {
+	num := t.ColNumber(name)
+	if num < 0 {
+		return
+	}
+	if t.featureColumnDisabled == nil {
+		t.featureColumnDisabled = make(map[string]bool)
+	}
+	if t.featureColumnWasVisible == nil {
+		t.featureColumnWasVisible = make(map[string]bool)
+	}
+
+	wasDisabled := t.featureColumnDisabled[name]
+	if disabled == wasDisabled {
+		if disabled && t.visibleColumns[num] {
+			t.visibleColumns[num] = false
+			t.hdr.SetColumnVisible(num, false)
+			t.list.Refresh()
+		}
+		return
+	}
+
+	t.featureColumnDisabled[name] = disabled
+	t.hdr.SetColumnDisabled(num, disabled)
+	if disabled {
+		if _, ok := t.featureColumnWasVisible[name]; !ok {
+			t.featureColumnWasVisible[name] = t.visibleColumns[num]
+		}
+		if t.visibleColumns[num] {
+			t.visibleColumns[num] = false
+			t.hdr.SetColumnVisible(num, false)
+		}
+	} else {
+		visible := t.featureColumnWasVisible[name]
+		t.visibleColumns[num] = visible
+		t.hdr.SetColumnVisible(num, visible)
+	}
+	t.list.Refresh()
+}
+
+func (t *Tracklist) columnDisabledByName(name string) bool {
+	switch name {
+	case ColumnRating:
+		return t.Options.DisableRating
+	case ColumnFavorite:
+		return t.Options.DisableFavorite
+	default:
+		return false
 	}
 }
 
@@ -265,7 +346,17 @@ func (t *Tracklist) setColumnVisible(colNum int, vis bool) {
 		log.Printf("error: Tracklist.SetColumnVisible: column index %d out of range", colNum)
 		return
 	}
+	name := t.colName(colNum)
+	if vis && t.columnDisabledByName(name) {
+		vis = false
+	}
 	t.visibleColumns[colNum] = vis
+	if (name == ColumnRating || name == ColumnFavorite) && !t.columnDisabledByName(name) {
+		if t.featureColumnWasVisible == nil {
+			t.featureColumnWasVisible = make(map[string]bool)
+		}
+		t.featureColumnWasVisible[name] = vis
+	}
 	t.list.Refresh()
 	if t.OnVisibleColumnsChanged != nil {
 		t.OnVisibleColumnsChanged(t.VisibleColumns())
@@ -543,7 +634,8 @@ func (t *Tracklist) onShowContextMenu(e *fyne.PointEvent, trackIdx int) {
 			t.onSetRatings(t.SelectedTracks(), rating, true /*needRefresh*/)
 		}
 	}
-	t.ctxMenu.SetRatingDisabled(t.Options.DisableRating)
+	t.ctxMenu.SetRatingVisible(!t.Options.DisableRating)
+	t.ctxMenu.SetFavoriteVisible(!t.Options.DisableFavorite)
 	t.ctxMenu.SetShareDisabled(t.Options.DisableSharing || len(t.SelectedTracks()) != 1)
 	t.ctxMenu.SetInfoDisabled(len(t.SelectedTracks()) != 1)
 	t.ctxMenu.ShowAtPosition(e.AbsolutePosition, fyne.CurrentApp().Driver().CanvasForObject(t))

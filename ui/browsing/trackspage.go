@@ -59,6 +59,8 @@ func NewTracksPage(contr *controller.Controller, conf *backend.TracksPageConfig,
 		DisableSharing: !t.canShare,
 		AutoNumber:     true,
 	}
+	t.tracklist.SetDisabledFeatures(!t.canRate || t.contr.App.Config.Application.DisableRatings,
+		t.contr.App.Config.Application.DisableFavoriteButton)
 	t.tracklist.SetVisibleColumns(conf.TracklistColumns)
 	t.tracklist.OnVisibleColumnsChanged = func(cols []string) {
 		t.conf.TracklistColumns = cols
@@ -159,6 +161,8 @@ func (t *TracksPage) doSearch(query string) {
 			DisableRating:  !t.canRate,
 			DisableSharing: !t.canShare,
 		}
+		t.searchTracklist.SetDisabledFeatures(!t.canRate || t.contr.App.Config.Application.DisableRatings,
+			t.contr.App.Config.Application.DisableFavoriteButton)
 		t.searchTracklist.SetVisibleColumns(t.conf.TracklistColumns)
 		t.searchTracklist.SetNowPlaying(t.nowPlayingID)
 		t.searchTracklist.OnVisibleColumnsChanged = func(cols []string) {
@@ -181,6 +185,16 @@ func (t *TracksPage) currentTracklist() *widgets.Tracklist {
 
 func (t *TracksPage) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(t.container)
+}
+
+func (t *TracksPage) Refresh() {
+	t.tracklist.SetDisabledFeatures(!t.canRate || t.contr.App.Config.Application.DisableRatings,
+		t.contr.App.Config.Application.DisableFavoriteButton)
+	if t.searchTracklist != nil {
+		t.searchTracklist.SetDisabledFeatures(!t.canRate || t.contr.App.Config.Application.DisableRatings,
+			t.contr.App.Config.Application.DisableFavoriteButton)
+	}
+	t.BaseWidget.Refresh()
 }
 
 func (t *TracksPage) Save() SavedPage {

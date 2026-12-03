@@ -488,11 +488,7 @@ func (a *NowPlayingPage) OnPlayQueueChange() {
 }
 
 func (a *NowPlayingPage) Reload() {
-	a.card.DisableRating = !a.canRate
-	a.queueList.DisableRating = !a.canRate
-	a.queueList.DisableSharing = !a.canShare
-	a.relatedList.DisableRating = !a.canRate
-	a.relatedList.DisableSharing = !a.canShare
+	a.applyDisplaySettings()
 
 	a.queue = a.pm.GetActivePlayQueue()
 	a.queueList.SetItems(a.queue)
@@ -566,8 +562,23 @@ func (a *NowPlayingPage) Refresh() {
 	}
 	a.BaseWidget.Refresh()
 
+	a.applyDisplaySettings()
 	a.card.ShowAlbumYear = a.cfg.AlbumsPage.ShowYears
 	a.card.Update(a.nowPlaying)
+}
+
+func (a *NowPlayingPage) applyDisplaySettings() {
+	disableRating := !a.canRate || a.cfg.Application.DisableRatings
+	disableFavorite := a.cfg.Application.DisableFavoriteButton
+
+	a.card.DisableRating = disableRating
+	a.card.DisableFavorite = disableFavorite
+	a.queueList.DisableRating = disableRating
+	a.queueList.DisableFavorite = disableFavorite
+	a.queueList.DisableSharing = !a.canShare
+	a.relatedList.DisableRating = disableRating
+	a.relatedList.DisableFavorite = disableFavorite
+	a.relatedList.DisableSharing = !a.canShare
 }
 
 func (a *NowPlayingPage) saveSelectedTab(tabNum int) {

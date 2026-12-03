@@ -37,6 +37,7 @@ type PlayQueueList struct {
 
 	Reorderable            bool
 	DisableRating          bool
+	DisableFavorite        bool
 	DisableSharing         bool
 	ShowScrollToNowPlaying bool // Whether to show the scroll-to-now-playing header
 
@@ -332,7 +333,8 @@ func (p *PlayQueueList) onShowContextMenu(e *fyne.PointEvent, trackIdx int) {
 
 	if allTracks {
 		p.ensureTracksMenu()
-		p.menu.SetRatingDisabled(p.DisableRating)
+		p.menu.SetRatingVisible(!p.DisableRating)
+		p.menu.SetFavoriteVisible(!p.DisableFavorite)
 		p.menu.SetInfoDisabled(len(selected) != 1)
 		p.menu.SetShareDisabled(p.DisableSharing || len(selected) != 1)
 		p.menu.ShowAtPosition(e.AbsolutePosition, fyne.CurrentApp().Driver().CanvasForObject(p))

@@ -104,6 +104,8 @@ func newAlbumPage(
 	_, canShare := a.mp.(mediaprovider.SupportsSharing)
 	a.tracklist.Options.DisableRating = !canRate
 	a.tracklist.Options.DisableSharing = !canShare
+	a.tracklist.SetDisabledFeatures(!canRate || a.contr.App.Config.Application.DisableRatings,
+		a.contr.App.Config.Application.DisableFavoriteButton)
 	a.tracklist.OnVisibleColumnsChanged = func(cols []string) {
 		a.cfg.TracklistColumns = cols
 	}
@@ -120,6 +122,13 @@ func newAlbumPage(
 
 func (a *AlbumPage) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(a.container)
+}
+
+func (a *AlbumPage) Refresh() {
+	_, canRate := a.mp.(mediaprovider.SupportsRating)
+	a.tracklist.SetDisabledFeatures(!canRate || a.contr.App.Config.Application.DisableRatings,
+		a.contr.App.Config.Application.DisableFavoriteButton)
+	a.BaseWidget.Refresh()
 }
 
 func (a *AlbumPage) Save() SavedPage {

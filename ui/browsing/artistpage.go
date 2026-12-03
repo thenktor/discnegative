@@ -530,6 +530,8 @@ func (a *ArtistPage) obtainNewTracklist() *widgets.Tracklist {
 	tl.Options.DisableRating = !canRate
 	tl.Options.DisableSharing = !canShare
 	tl.SetVisibleColumns(a.cfg.TracklistColumns)
+	tl.SetDisabledFeatures(!canRate || a.contr.App.Config.Application.DisableRatings,
+		a.contr.App.Config.Application.DisableFavoriteButton)
 	tl.OnVisibleColumnsChanged = func(cols []string) {
 		a.cfg.TracklistColumns = cols
 	}
@@ -569,6 +571,16 @@ func (a *ArtistPage) onViewChange(num int) {
 func (a *ArtistPage) CreateRenderer() fyne.WidgetRenderer {
 	a.ExtendBaseWidget(a)
 	return widget.NewSimpleRenderer(a.container)
+}
+
+func (a *ArtistPage) Refresh() {
+	if a.tracklistCtr != nil {
+		tl := a.tracklistCtr.Objects[0].(*widgets.Tracklist)
+		_, canRate := a.mp.(mediaprovider.SupportsRating)
+		tl.SetDisabledFeatures(!canRate || a.contr.App.Config.Application.DisableRatings,
+			a.contr.App.Config.Application.DisableFavoriteButton)
+	}
+	a.BaseWidget.Refresh()
 }
 
 func (s *artistPageState) Restore() Page {

@@ -75,7 +75,7 @@ func NewMainWindow(fyneApp fyne.App, appName, displayAppName, appVersion string,
 	}
 	m.Controller = controller.New(app, appVersion, m.Window)
 	m.BrowsingPane = browsing.NewBrowsingPane(app.PlaybackManager, m.Controller, func() { m.Router.NavigateTo(m.StartupPage()) })
-	m.Sidebar = NewSidebar(m.Controller, m.App.PlaybackManager, m.App.ImageManager, m.App.LyricsManager)
+	m.Sidebar = NewSidebar(m.Controller, m.App.PlaybackManager, m.App.ImageManager, m.App.LyricsManager, app.Config)
 	if m.App.Config.Application.SidebarTab == "Lyrics" {
 		m.Sidebar.SetSelectedIndex(1)
 	}
@@ -91,6 +91,7 @@ func NewMainWindow(fyneApp fyne.App, appName, displayAppName, appVersion string,
 	m.Controller.RefreshPageFunc = func() {
 		m.BrowsingPane.RefreshPage()
 		m.BottomPanel.Refresh()
+		m.Sidebar.Refresh()
 	}
 	m.Controller.SelectAllPageFunc = m.BrowsingPane.SelectAll
 	m.Controller.UnselectAllPageFunc = m.BrowsingPane.UnselectAll
@@ -361,7 +362,7 @@ func (m *MainWindow) RunOnServerConnectedTasks(serverConf *backend.ServerConfig,
 		m.Toolbar.EnableNavigationButtons()
 		m.Router.NavigateTo(m.StartupPage())
 		_, canRate := m.App.ServerManager.Server.(mediaprovider.SupportsRating)
-		m.BottomPanel.NowPlaying.DisableRating = !canRate
+		m.BottomPanel.SetCanRate(canRate)
 
 		_, supportsRadio := m.App.ServerManager.Server.(mediaprovider.RadioProvider)
 		m.Toolbar.SetRadioButtonVisible(supportsRadio)

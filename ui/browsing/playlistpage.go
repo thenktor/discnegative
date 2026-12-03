@@ -105,6 +105,8 @@ func newPlaylistPage(
 		DisableSharing:     !canShare,
 		AuxiliaryMenuItems: []*fyne.MenuItem{remove},
 	}
+	a.tracklist.SetDisabledFeatures(!canRate || a.contr.App.Config.Application.DisableRatings,
+		a.contr.App.Config.Application.DisableFavoriteButton)
 	// connect tracklist actions
 	a.contr.ConnectTracklistActions(a.tracklist)
 
@@ -119,6 +121,13 @@ func newPlaylistPage(
 
 func (a *PlaylistPage) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(a.container)
+}
+
+func (a *PlaylistPage) Refresh() {
+	_, canRate := a.sm.Server.(mediaprovider.SupportsRating)
+	a.tracklist.SetDisabledFeatures(!canRate || a.contr.App.Config.Application.DisableRatings,
+		a.contr.App.Config.Application.DisableFavoriteButton)
+	a.BaseWidget.Refresh()
 }
 
 func (a *PlaylistPage) Save() SavedPage {
