@@ -6,76 +6,14 @@ on:
       - 'v*'
 
 jobs:
-
-  # Windows packaging is currently disabled. To re-enable it, uncomment the
-  # build-windows job below and the build-windows entry in the needs list of the release job.
-#   build-windows:
-#     name: Build Windows
-#     runs-on: windows-latest
-#     timeout-minutes: 30
-#     defaults:
-#       run:
-#         shell: msys2 {0}
-#     steps:
-#       - uses: msys2/setup-msys2@v2
-#         with:
-#           path-type: inherit
-#           update: true
-#           install: >-
-#             make
-#             wget
-#             zip
-#             p7zip
-#       # fetch all tags so that `make print-version` (git describe --tags) works
-#       - uses: actions/checkout@v7
-#         with:
-#           fetch-depth: 0
-#       - name: Set up Go
-#         uses: actions/setup-go@v7
-#         with:
-#           go-version: 'stable'
-#       - name: Install Dependencies
-#         run: >
-#           pacman -Syu &&
-#           pacman --noconfirm -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-mpv
-#       - name: Install Fyne tool
-#         run: go install fyne.io/fyne/v2/cmd/fyne@latest
-#       - name: Package
-#         run: make package_windows
-#       - name: Download mpv dll
-#         run: >
-#           wget https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20260610/mpv-dev-x86_64-20260610-git-304426c.7z &&
-#           7z x mpv-dev-x86_64-20260610-git-304426c.7z
-#       - name: Generate zip bundle
-#         run: >
-#           zip DiscNegative_windows_x64.zip DiscNegative.exe libmpv-2.dll
-#       - name: Compute app version from git tag
-#         run: echo "APP_VERSION=$(make -s print-version)" >> "$GITHUB_ENV"
-#       - name: Generate installer
-#         uses: Minionguyjpro/Inno-Setup-Action@v1.2.9
-#         with:
-#           path: win_inno_installscript.iss
-#           # embeds the git-tag version into the installer (see win_inno_installscript.iss)
-#           options: /DMyAppVersion=${{ env.APP_VERSION }}
-#       - name: Rename installer
-#         run: cp Output/discnegative-installer.exe DiscNegative_windows_x64_installer.exe
-#       - name: Upload zip
-#         uses: actions/upload-artifact@v7
-#         with:
-#           name: DiscNegative_windows_x64.zip
-#           path: DiscNegative_windows_x64.zip
-#       - name: Upload installer
-#         uses: actions/upload-artifact@v7
-#         with:
-#           name: DiscNegative_windows_x64_installer.exe
-#           path: DiscNegative_windows_x64_installer.exe
-#
   build-macos-arm64:
     name: Build macOS arm64
     runs-on: macos-14
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Set up Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -86,14 +24,14 @@ jobs:
           go-version: 'stable'
       - name: Install Dependencies
         run: brew install --force mpv && brew install --force dylibbundler
-      - name: Setup path
-        run: export C_INCLUDE_PATH=/usr/local/include:/opt/homebrew/include:$C_INCLUDE_PATH && export LIBRARY_PATH=/usr/local/lib:/opt/homebrew/lib:$LIBRARY_PATH
-      - name: Install Fyne tool
-        run: go install fyne.io/fyne/v2/cmd/fyne@latest
+      - name: Setup build environment
+        run: |
+          echo "C_INCLUDE_PATH=/usr/local/include:/opt/homebrew/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=/usr/local/lib:/opt/homebrew/lib" >> "$GITHUB_ENV"
       - name: Package app bundle
-        run: >
-          make package_macos &&
-          make bundledeps_macos_homebrew &&
+        run: |
+          make package_macos
+          make bundledeps_macos_homebrew
           make zip_macos
       - name: Rename artifact
         run: mv package/darwin/DiscNegative.zip DiscNegative_mac_arm64.zip
@@ -103,38 +41,10 @@ jobs:
           name: DiscNegative_mac_arm64.zip
           path: DiscNegative_mac_arm64.zip
 
-  build-appimage:
-    name: Build AppImage
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: 'stable'
-      - name: Install dependencies
-        run: sudo apt update && sudo apt install -y libmpv-dev gcc libegl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
-      - name: Build
-        run: make build
-      - name: Make appimage
-        run: |
-          chmod +x ./scripts/appimage-build.sh
-          ./scripts/appimage-build.sh --manual-libs
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: DiscNegative-x86_64.AppImage
-          path: DiscNegative-x86_64.AppImage
-
   release:
     name: Create Draft Release
     needs:
-      # - build-windows
       - build-macos-arm64
-      # - build-ubuntu-22
-      # - build-ubuntu-24
-      - build-appimage
     runs-on: ubuntu-latest
     permissions:
       contents: write

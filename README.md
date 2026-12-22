@@ -6,6 +6,15 @@ This is a fork of [Supersonic](https://github.com/supersonic-app/supersonic). I'
 * Tweaked the UI
 * Made it usable on GhostBSD/FreeBSD
 
+## Development status
+
+The native UI uses [MyGo](https://mygo.run/) and currently targets macOS.
+Media browsing, playback, playlists, queue management, information dialogs,
+updates and the previous playback/advanced settings are implemented. Custom
+TOML themes, custom fonts and the language selector have not been ported yet;
+other platform packaging is also still pending. See `BUILD.md` for the macOS
+build instructions.
+
 [![License](https://img.shields.io/github/license/supersonic-app/supersonic)](https://github.com/thenktor/discnegative/blob/main/LICENSE)
 [![Last Release](https://img.shields.io/github/v/release/thenktor/discnegative?logo=github&label=latest&style=flat)](https://github.com/thenktor/discnegative/releases)
 [![Downloads](https://img.shields.io/github/downloads/thenktor/discnegative/total?logo=github&style=flat)](https://github.com/thenktor/discnegative/releases/latest)
@@ -16,7 +25,7 @@ This is a fork of [Supersonic](https://github.com/supersonic-app/supersonic). I'
 * [x] Light and Dark themes, with optional auto theme switching
 * [x] High-quality gapless audio playback powered by MPV, with optional audio exclusive mode
 * [x] ReplayGain support (depends on files being tagged on server)
-* [x] [Custom themes](https://github.com/supersonic-app/supersonic/wiki/Custom-Themes)
+* [ ] [Custom themes](https://github.com/supersonic-app/supersonic/wiki/Custom-Themes) (TOML themes not yet ported; system light/dark appearance is available)
 * [x] Linux MPRIS and Mac OS media center integration for media key and desktop control
 * [x] Scrobble plays to server, with configurable criteria
 * [x] Add and switch between multiple servers

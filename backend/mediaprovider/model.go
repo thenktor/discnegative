@@ -3,8 +3,6 @@ package mediaprovider
 import (
 	"slices"
 	"time"
-
-	"fyne.io/fyne/v2"
 )
 
 // Bit field flag for the ReleaseTypes property
@@ -348,8 +346,9 @@ type SearchResult struct {
 	CoverID string
 	Type    ContentType
 
-	// Optional icon to display instead of the default for this content type
-	Icon fyne.Resource
+	// Optional PNG or SVG icon to display instead of the default for this
+	// content type. The UI toolkit decodes the encoded image.
+	Icon []byte
 
 	// for Album / Playlist: track count
 	//     Artist / Genre: album count

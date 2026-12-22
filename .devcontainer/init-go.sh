@@ -1,6 +1,5 @@
 #!/bin/sh
 
-# handled by Dockerfile
-# go install fyne.io/fyne/v2/cmd/fyne@latest
+# The MyGo CLI is installed by the Dockerfile and pinned by go.mod.
 
 go get

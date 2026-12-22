@@ -10,10 +10,9 @@ updates:
       golang-x:
         patterns:
           - "golang.org/x/*"
-      fyne:
+      mygo:
         patterns:
-          - "fyne.io/*"
-          - "github.com/fyne-io/*"
+          - "github.com/egoist/mygo"
 
   - package-ecosystem: github-actions
     directory: /

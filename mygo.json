@@ -1,0 +1,16 @@
+{
+  "name": "DiscNegative",
+  "slug": "discnegative",
+  "identifier": "io.github.thenktor.discnegative",
+  "version": "0.2.5",
+  "copyright": "Copyright © 2022–2026 Drew Weymouth and contributors, 2026 Thorsten Mühlfelder",
+  "icon": "res/appicon.png",
+  "out": "build",
+  "resources": [
+    "res/licenses"
+  ],
+  "macos": {
+    "minimumSystemVersion": "13.0",
+    "formats": ["dmg"]
+  }
+}

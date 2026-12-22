@@ -1,0 +1,295 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"strings"
+
+	mygoUI "github.com/egoist/mygo/ui"
+	"github.com/thenktor/discnegative/backend/mediaprovider"
+)
+
+func (m *Model) acceptLoad(route string, generation int, update func()) {
+	m.post(func() {
+		if generation != m.loadGeneration || m.route.Peek() != route {
+			return
+		}
+		update()
+		m.loading.Set(false)
+		m.savePageState(route)
+	})
+}
+
+func (m *Model) failLoad(route string, generation int, err error) {
+	if err == nil {
+		return
+	}
+	m.post(func() {
+		if generation != m.loadGeneration || m.route.Peek() != route {
+			return
+		}
+		m.errorText.Set(err.Error())
+		m.loading.Set(false)
+	})
+}
+
+// loadRoute starts a backend request without blocking MyGo's main thread.
+// A generation and the route are checked when the result arrives so a slow
+// response cannot replace a page the user has already navigated away from.
+func (m *Model) loadRoute(route string) {
+	m.pageState(route)
+	m.cancelStream()
+	m.extras.hasMore.Set(false)
+	m.loadGeneration++
+	generation := m.loadGeneration
+	m.loading.Set(true)
+	m.errorText.Set("")
+	m.detailTitle.Set("")
+	m.detailSubtitle.Set("")
+	m.detailCoverID.Set("")
+	m.detailKind.Set("")
+	m.extras.detailAlbum.Set(nil)
+	m.extras.detailArtist.Set(nil)
+	m.extras.detailPlaylist.Set(nil)
+	m.extras.detailArtistInfo.Set(nil)
+	m.extras.detailArtistImage.Set(nil)
+	m.extras.detailFavorite.Set(false)
+
+	if route == routeWelcome || route == routeSettings || route == routeNowPlaying {
+		m.loading.Set(false)
+		return
+	}
+	server := m.App.ServerManager.GetServer()
+	if server == nil {
+		m.loading.Set(false)
+		m.connected.Set(false)
+		if route != routeWelcome {
+			m.loginOpen.Set(true)
+		}
+		return
+	}
+
+	kind, id, _ := strings.Cut(route, ":")
+	searchQuery := m.query.Peek()
+	pageQuery := m.extras.pageQuery.Peek()
+	filterOptions := m.albumFilterOptions()
+	albumSortOrder := m.extras.albumSort.Peek()
+	if albumSortOrder == "" {
+		albumSortOrder = mediaprovider.AlbumSortRecentlyAdded
+	}
+	artistSortOrder := m.extras.artistSort.Peek()
+	if artistSortOrder == "" {
+		artistSortOrder = mediaprovider.ArtistSortNameAZ
+	}
+	go func() {
+		switch kind {
+		case routeAlbums:
+			filter := mediaprovider.NewAlbumFilter(filterOptions)
+			iterator := server.IterateAlbums(albumSortOrder, filter)
+			if pageQuery != "" {
+				iterator = server.SearchAlbums(pageQuery, filter)
+			}
+			m.streamItems(route, generation, iterator, func(items []*mediaprovider.Album, appendItems bool) {
+				if appendItems {
+					m.albums.Set(append(m.albums.Peek(), items...))
+				} else {
+					m.albums.Set(items)
+				}
+			})
+
+		case routeArtists:
+			filter := mediaprovider.NewArtistFilter(mediaprovider.ArtistFilterOptions{SearchQuery: pageQuery})
+			iterator := server.IterateArtists(artistSortOrder, filter)
+			if pageQuery != "" {
+				iterator = server.SearchArtists(pageQuery, filter)
+			}
+			m.streamItems(route, generation, iterator, func(items []*mediaprovider.Artist, appendItems bool) {
+				if appendItems {
+					m.artists.Set(append(m.artists.Peek(), items...))
+				} else {
+					m.artists.Set(items)
+				}
+			})
+
+		case routeTracks:
+			m.streamItems(route, generation, server.IterateTracks(pageQuery), func(items []*mediaprovider.Track, appendItems bool) {
+				if appendItems {
+					m.tracks.Set(append(m.tracks.Peek(), items...))
+				} else {
+					m.tracks.Set(items)
+				}
+			})
+
+		case routePlaylists:
+			playlists, err := server.GetPlaylists()
+			if err != nil {
+				m.failLoad(route, generation, err)
+				return
+			}
+			m.acceptLoad(route, generation, func() { m.playlists.Set(playlists) })
+
+		case routeFavorites:
+			favorites, err := server.GetFavorites()
+			if err != nil {
+				m.failLoad(route, generation, err)
+				return
+			}
+			m.acceptLoad(route, generation, func() {
+				m.albums.Set(favorites.Albums)
+				m.artists.Set(favorites.Artists)
+				m.tracks.Set(favorites.Tracks)
+			})
+
+		case routeGenres:
+			genres, err := server.GetGenres()
+			if err != nil {
+				m.failLoad(route, generation, err)
+				return
+			}
+			m.acceptLoad(route, generation, func() { m.genres.Set(genres) })
+
+		case routeRadios:
+			provider, ok := server.(mediaprovider.RadioProvider)
+			if !ok {
+				m.failLoad(route, generation, fmt.Errorf("%s", m.L("No radio stations available")))
+				return
+			}
+			stations, err := provider.GetRadioStations()
+			if err != nil {
+				m.failLoad(route, generation, err)
+				return
+			}
+			m.acceptLoad(route, generation, func() { m.radios.Set(stations) })
+
+		case routeSearch:
+			results, err := server.SearchAll(searchQuery, 100)
+			if err != nil {
+				m.failLoad(route, generation, err)
+				return
+			}
+			m.acceptLoad(route, generation, func() { m.results.Set(results) })
+
+		case "album":
+			album, err := server.GetAlbum(id)
+			if err != nil {
+				m.failLoad(route, generation, err)
+				return
+			}
+			m.acceptLoad(route, generation, func() {
+				m.tracks.Set(album.Tracks)
+				m.detailTitle.Set(album.Name)
+				m.detailSubtitle.Set(strings.Join(album.ArtistNames, ", "))
+				m.detailCoverID.Set(album.CoverArtID)
+				m.detailKind.Set("tracks")
+				m.extras.detailAlbum.Set(&album.Album)
+				m.extras.detailFavorite.Set(album.Favorite)
+			})
+
+		case "artist":
+			artist, err := server.GetArtist(id)
+			if err != nil {
+				m.failLoad(route, generation, err)
+				return
+			}
+			tracks, err := server.GetArtistTracks(id)
+			if err != nil {
+				m.failLoad(route, generation, err)
+				return
+			}
+			topTracks, _ := server.GetTopTracks(artist.Artist, 20)
+			info, _ := server.GetArtistInfo(id)
+			var artistImage image.Image
+			if info != nil && info.ImageURL != "" {
+				artistImage, _ = m.App.ImageManager.FetchAndCacheArtistImage(id, info.ImageURL)
+			}
+			m.acceptLoad(route, generation, func() {
+				m.tracks.Set(tracks)
+				m.extras.topTracks.Set(topTracks)
+				m.albums.Set(artist.Albums)
+				m.detailTitle.Set(artist.Name)
+				m.detailSubtitle.Set(fmt.Sprintf("%d %s", len(artist.Albums), m.L("Albums")))
+				m.detailCoverID.Set(artist.CoverArtID)
+				m.detailKind.Set("artist")
+				m.extras.detailArtist.Set(&artist.Artist)
+				m.extras.detailArtistInfo.Set(info)
+				if artistImage != nil {
+					m.extras.detailArtistImage.Set(mygoUI.NewBitmap(artistImage))
+				}
+				m.extras.detailFavorite.Set(artist.Favorite)
+			})
+
+		case "playlist":
+			playlist, err := server.GetPlaylist(id)
+			if err != nil {
+				m.failLoad(route, generation, err)
+				return
+			}
+			m.acceptLoad(route, generation, func() {
+				m.tracks.Set(playlist.Tracks)
+				m.detailTitle.Set(playlist.Name)
+				m.detailSubtitle.Set(playlist.Description)
+				m.detailCoverID.Set(playlist.CoverArtID)
+				m.detailKind.Set("tracks")
+				m.extras.detailPlaylist.Set(&playlist.Playlist)
+			})
+
+		case "genre":
+			filterOptions.Genres = []string{id}
+			filter := mediaprovider.NewAlbumFilter(filterOptions)
+			iterator := server.IterateAlbums(albumSortOrder, filter)
+			if pageQuery != "" {
+				iterator = server.SearchAlbums(pageQuery, filter)
+			}
+			m.streamItems(route, generation, iterator, func(items []*mediaprovider.Album, appendItems bool) {
+				if appendItems {
+					m.albums.Set(append(m.albums.Peek(), items...))
+				} else {
+					m.albums.Set(items)
+					m.detailTitle.Set(id)
+					m.detailKind.Set("albums")
+				}
+			})
+
+		default:
+			m.failLoad(route, generation, fmt.Errorf("unknown route %q", route))
+		}
+	}()
+}
+
+func (m *Model) submitSearch() {
+	if strings.TrimSpace(m.query.Peek()) == "" {
+		return
+	}
+	if m.route.Peek() == routeSearch {
+		m.loadRoute(routeSearch)
+	} else {
+		m.navigate(routeSearch)
+	}
+}
+
+func (m *Model) openSearchResult(result *mediaprovider.SearchResult) {
+	switch result.Type {
+	case mediaprovider.ContentTypeAlbum:
+		m.navigate("album:" + result.ID)
+	case mediaprovider.ContentTypeArtist:
+		m.navigate("artist:" + result.ID)
+	case mediaprovider.ContentTypePlaylist:
+		m.navigate("playlist:" + result.ID)
+	case mediaprovider.ContentTypeGenre:
+		m.navigate("genre:" + result.ID)
+	case mediaprovider.ContentTypeTrack:
+		if track, ok := result.Item.(*mediaprovider.Track); ok {
+			m.playTracks([]*mediaprovider.Track{track}, track.ID)
+		} else {
+			go func() {
+				if err := m.App.PlaybackManager.PlayTrack(result.ID); err != nil {
+					m.post(func() { m.errorText.Set(err.Error()) })
+				}
+			}()
+		}
+	case mediaprovider.ContentTypeRadioStation:
+		if station, ok := result.Item.(*mediaprovider.RadioStation); ok {
+			m.App.PlaybackManager.PlayRadioStation(station)
+		}
+	}
+}

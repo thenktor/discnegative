@@ -6,8 +6,8 @@ When contributing to this repository, please first discuss the change you wish t
 
 To set up your development environment, you need the following things:
 
-* The build dependencies for the Fyne toolkit on your OS (see README.md)
-* Libmpv and development headers installed (e.g. via apt, brew, or MinGW pacman)
+* Go 1.27.3 or newer and the macOS build dependencies described in `BUILD.md` (the MyGo migration currently targets macOS)
+* Libmpv and development headers installed (e.g. via brew or MacPorts)
 * A Subsonic server to connect to for testing (your own server or the Navidrome demo server)
 
 Alternately you can use a Dev Container.  See `.devcontainer/DEVCONTAINER.md` for more info
@@ -31,10 +31,15 @@ As this application is in early development, major refactorings and re-organizat
   - `player` - Interface and package for different player backends, currently MPV (local), and Jukebox, and in the future, DLNA and Chromecast
 * `res` - Application resource files
 * `sharedutil` - Utility functions shared between the backend and UI layers
-* `ui` - The UI and UI business logic
-  - `browsing` - The individual "pages" or views (album, artist, playlists, etc), plus the browsing component which shows the pages and manages navigation history. Pages are responsible for connecting the callbacks for their constituent widgets. Simple business logic may be implemented directly in the page's code, but more involved logic should be extracted to the Controller.
-  - `controller` - UI business logic, currently mostly related to dialog handling
-  - `dialogs` - Any UI components to be displayed in a popup dialog. Keep business logic in `controller`
-  - `layouts` - Custom Fyne layouts
-  - `util` - Util functions not needed in backend
-  - `widgets` - Individual custom widgets (tracklist, album grid, etc). Code should be related to UI presentation only, no business logic. Widgets should expose callbacks to signal an intended user action rather than directly implementing business logic (e.g. OnPlayAlbum, etc)
+* `ui` - The native MyGo UI and its reactive state
+  - `model.go`, `extras.go` - Shared signals, backend callbacks and playback state
+  - `actions.go`, `playlists.go`, `info.go` - Context actions, playlist workflows and information dialogs
+  - `browsing.go`, `library_views.go`, `artist.go` - Declarative browsing views, sorting and filtering
+  - `stream.go`, `page_state.go` - Demand-driven iterator loading and per-route state restoration
+  - `queue.go`, `related.go`, `nowplaying.go` - Queue, related tracks, Now Playing and synchronized lyrics
+  - `settings.go`, `settings_extra.go`, `updates.go`, `about.go` - Settings, updates, credits and licenses
+  - `i18n.go` - Lookup for the existing key-based JSON translations
+
+UI state that is shared beyond one view belongs in `Model` and must be created
+outside the view. Backend goroutines post signal changes back to the window's
+main thread with `Context.Post`.

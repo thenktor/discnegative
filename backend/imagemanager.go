@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +8,7 @@ import (
 	"image/jpeg"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"fyne.io/fyne/v2"
 	"github.com/20after4/configdir"
 	"github.com/google/uuid"
 )
@@ -217,17 +216,19 @@ func (i *ImageManager) ensureArtistCoverCacheDir() string {
 
 func (i *ImageManager) fetchRemoteArtistImage(url string) (image.Image, error) {
 	i.serverFetchSema <- struct{}{} // acquire
-	res, err := fyne.LoadResourceFromURLString(url)
-	<-i.serverFetchSema // release
+	defer func() { <-i.serverFetchSema }()
 
-	if err == nil {
-		im, _, err := image.Decode(bytes.NewReader(res.Content()))
-		if err == nil {
-			return im, nil
-		}
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
 		return nil, err
 	}
-	return nil, err
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("fetch artist image: %s", resp.Status)
+	}
+	im, _, err := image.Decode(resp.Body)
+	return im, err
 }
 
 func (i *ImageManager) fetchAndCacheCoverFromDiskOrServer(ctx context.Context, coverID string, ttl time.Duration, cb func(image.Image, error)) (image.Image, error) {

@@ -1,87 +1,71 @@
-# Building Supersonic from source
+# Building DiscNegative from source
 
-To build Supersonic from source, first clone the Git repo or download the source code zip from the latest release. Then follow the instructions for your platform below.
+The user interface uses [MyGo](https://mygo.run/). This migration currently
+targets **macOS**; packaging for the other previously supported systems has
+not been ported yet.
 
-## Build instructions (Linux)
+## macOS prerequisites
 
-### Ubuntu dependencies
-* ``sudo snap install --classic go``
-* Make sure the Go bin directory is in your `$PATH` (`export PATH=~/go/bin:$PATH`)
-* ``sudo apt install libmpv-dev gcc libegl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev``
+- Go 1.27.3 or newer
+- Xcode Command Line Tools (`xcode-select --install`)
+- libmpv and its development headers
+- a Subsonic/OpenSubsonic server for testing
 
-### Debian dependencies
-* ``sudo apt install golang libmpv-dev gcc libegl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev``
+With Homebrew:
 
-### Fedora dependencies
-### Fedora dependencies
-* ``sudo dnf install golang mpv-devel libX11-devel libXcursor-devel libXrandr-devel libXinerama-devel libXi-devel libglvnd-devel libXxf86vm-devel``
+```sh
+brew install go mpv
+```
 
-### Build
-* clone the repo, CD into the repo root, and run ``make build``
-* (note that the first build will take some time as it will download and build the UI library)
+With MacPorts:
 
-### Generate installable .tar.xz bundle
-* install the ``fyne`` packaging tool ``go install fyne.io/fyne/v2/cmd/fyne@latest``
-* run ``make package_linux``
+```sh
+sudo port install go mpv +libmpv
+```
 
-## Build instructions (Arch Linux)
+The MyGo CLI is pinned as a Go tool in `go.mod`; a separate Fyne or MyGo
+installation is not needed. DiscNegative still uses libmpv through cgo, so
+the Makefile sets `CGO_ENABLED=1` for MyGo builds.
 
-Supersonic is available in the AUR and can be built either manually with `makepkg` or with an AUR helper like [yay](https://github.com/Jguer/yay). (Please contact package maintainer @dusnm for any issues with the AUR package.)
+## Build and run
 
-### Build manually
-* Make sure you have the base-devel package group installed on your system
-  - ``sudo pacman -S --needed base-devel``
-* Clone the AUR repository and navigate into the cloned directory
-  - ``git clone https://aur.archlinux.org/supersonic-desktop.git && cd supersonic-desktop``
-* Build the package with makepkg
-  - ``makepkg -si``
+```sh
+make build       # writes bin/discnegative
+make dev         # builds and runs a development app with MyGo's reload loop
+```
 
-### Build with an AUR helper
-* Invoke your favorite AUR helper to automatically build the package
-  - ``yay -S supersonic-desktop``
+A plain build without the Makefile also works:
 
-## Build instructions (Mac OS)
+```sh
+CGO_ENABLED=1 go build -tags mygo_nowebview .
+```
 
-### Install dependencies
-* install go, and make sure the Go bin directory is in your `$PATH`
-  - ``brew install go``
-  - ``export PATH="/Users/<yourname>/go/bin:$PATH"``
-* install the ``fyne`` packaging tool ``go install fyne.io/fyne/v2/cmd/fyne@latest``
-* install Xcode command-line tools (``xcode-select --install``)
+## Create a macOS app bundle
 
-#### Homebrew
-* install libmpv (``brew install mpv``)
-* install dylibbundler (``brew install dylibbundler``) - needed only the bundledeps step, see below
+```sh
+make package_macos
+```
 
-#### Macports
-* install mpv with the libmpv variant (``sudo port install mpv +libmpv``)
-* install dylibbundler (``sudo port install dylibbundler``) - needed only the bundledeps step, see below
+MyGo writes the app and disk image to `build/darwin-arm64/`. The app bundle
+is `build/darwin-arm64/DiscNegative.app`. The version comes from `git
+describe --tags`; `make print-version` prints the value used by the build.
 
-### Build
+The bundle initially uses the system libmpv. To copy the Homebrew or
+MacPorts dependencies into the bundle and create a zip archive:
 
-#### Building the application
-* clone the repo, CD into the repo root, and run ``make build``
-* (note that the first build will take some time as it will download and build the UI library)
-* run ``make package_macos`` to generate the .app bundle
-* At this point, the DiscNegative.app bundle can be copied to Applications and it will run on your machine, but it depends on the brew installation of mpv
-* To copy the dependencies into the app bundle, and make it truly portable, run the appopriate command for your package manager:
-  - **Homebrew**: ``make bundledeps_macos_homebrew``
-  - **Macports**: ``make bundledeps_macos_macports``
+```sh
+brew install dylibbundler # Homebrew only
+make bundledeps_macos_homebrew
+# or: make bundledeps_macos_macports
+make zip_macos
+```
 
-## Build instructions (Windows)
+The zip is written to `package/darwin/DiscNegative.zip`.
 
-### Install dependencies
-* install go (https://go.dev/doc/install)
-* install MSYS2 and the required packages for the Fyne toolkit (follow instructions for Windows at https://developer.fyne.io/started/)
-* install libmpv (in the MSYS2 terminal, ``pacman -S mingw-w64-x86_64-mpv``)
+## Checks
 
-### Build
-* in the MSYS2 terminal: clone the repo, CD into the repo root, and run ``go build``
-* (note that the first build will take some time as it will download and build the UI library)
-* **Note**: The .exe dynamically links to MSYS2 libmpv dependency dlls and must be started from the MSYS2 terminal, or all dependency DLLS must be copied to the same folder as the .exe
-* -> If you obtain a statically built mpv-2.dll (containing all its dependencies), and rename it to libmpv-2.dll, you can place just that DLL in the same directory as the EXE, and it should run
-* Improvements to Windows build process will be forthcoming
-
-## Build instructions (dev container)
-
-See `.devcontainer/DEVCONTAINER.md` for more info
+```sh
+go test ./...
+go build ./...
+make lint        # when golangci-lint is installed
+```
