@@ -19,10 +19,8 @@ func (m *Model) detailByline(route string) {
 				return
 			}
 		case "artist":
-			if artist := m.extras.detailArtist.Get(); artist != nil {
-				m.artistByline(artist)
-				return
-			}
+			m.artistByline(m.extras.detailArtist.Peek())
+			return
 		}
 		mygoUI.Text(m.detailSubtitle.Get()).Style(mutedStyle, s.Width(s.Fill))
 	})
@@ -46,24 +44,48 @@ func (m *Model) albumByline(album *mediaprovider.Album) {
 }
 
 func (m *Model) releaseTypeLabel(types mediaprovider.ReleaseTypes) string {
+	baseType := m.L("Album")
 	switch {
-	case types&mediaprovider.ReleaseTypeCompilation != 0:
-		return m.L("Compilation")
-	case types&mediaprovider.ReleaseTypeEP != 0:
-		return m.L("EP")
-	case types&mediaprovider.ReleaseTypeSingle != 0:
-		return m.L("Single")
-	case types&mediaprovider.ReleaseTypeLive != 0:
-		return m.L("Live")
-	case types&mediaprovider.ReleaseTypeRemix != 0:
-		return m.L("Remix")
 	case types&mediaprovider.ReleaseTypeAudiobook != 0:
-		return m.L("Audiobook")
+		baseType = m.L("Audiobook")
 	case types&mediaprovider.ReleaseTypeAudioDrama != 0:
-		return m.L("Audio Drama")
-	default:
-		return m.L("Album")
+		baseType = m.L("Audio Drama")
+	case types&mediaprovider.ReleaseTypeBroadcast != 0:
+		baseType = m.L("Broadcast")
+	case types&mediaprovider.ReleaseTypeDJMix != 0:
+		baseType = m.L("DJ-Mix")
+	case types&mediaprovider.ReleaseTypeEP != 0:
+		baseType = m.L("EP")
+	case types&mediaprovider.ReleaseTypeFieldRecording != 0:
+		baseType = m.L("Field Recording")
+	case types&mediaprovider.ReleaseTypeInterview != 0:
+		baseType = m.L("Interview")
+	case types&mediaprovider.ReleaseTypeMixtape != 0:
+		baseType = m.L("Mixtape")
+	case types&mediaprovider.ReleaseTypeSingle != 0:
+		baseType = m.L("Single")
+	case types&mediaprovider.ReleaseTypeSoundtrack != 0:
+		baseType = m.L("Soundtrack")
 	}
+
+	var modifiers []string
+	if types&mediaprovider.ReleaseTypeLive != 0 {
+		modifiers = append(modifiers, m.L("Live"))
+	}
+	if types&mediaprovider.ReleaseTypeDemo != 0 {
+		modifiers = append(modifiers, m.L("Demo"))
+	}
+	if types&mediaprovider.ReleaseTypeRemix != 0 {
+		modifiers = append(modifiers, m.L("Remix"))
+	}
+	if types&mediaprovider.ReleaseTypeSpokenWord != 0 {
+		modifiers = append(modifiers, m.L("Spoken Word"))
+	}
+	if types&mediaprovider.ReleaseTypeCompilation != 0 {
+		modifiers = append(modifiers, m.L("Compilation"))
+	}
+	modifiers = append(modifiers, baseType)
+	return strings.Join(modifiers, " ")
 }
 
 func (m *Model) formatAlbumMisc(album *mediaprovider.Album) string {
@@ -107,28 +129,43 @@ func (m *Model) formatItemDate(date mediaprovider.ItemDate) string {
 }
 
 func (m *Model) artistByline(artist *mediaprovider.Artist) {
-	mygoUI.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+	mygoUI.Column().Label("artist-byline").Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		info := m.extras.detailArtistInfo.Get()
-		if info == nil {
-			return
+		biography := ""
+		var similar []*mediaprovider.Artist
+		if info != nil {
+			biography = plainTextHTML(info.Biography)
+			similar = info.SimilarArtists
 		}
-		if biography := plainTextHTML(info.Biography); biography != "" {
-			mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(100)).Children(func() {
+
+		// Keep the biography area at the same height while information is
+		// loading, unavailable, or arrives later.
+		mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(100)).Children(func() {
+			if biography != "" {
 				mygoUI.Text(biography).Style(s.Width(s.Fill)).Selectable()
-			})
-		}
-		if len(info.SimilarArtists) > 0 {
-			count := min(4, len(info.SimilarArtists))
+			} else {
+				mygoUI.Text(m.L("Artist biography not available.")).Style(s.Width(s.Fill), mutedStyle)
+			}
+		})
+
+		// Reserve the similar-artists row as well, so links do not push the
+		// action buttons down when they arrive.
+		mygoUI.Row().Label("artist-similar").Style(
+			s.Width(s.Fill), s.Height(20), s.Gap(4), s.Align(s.Center), s.Overflow(s.Clip),
+		).Children(func() {
+			mygoUI.Text(m.L("Similar artists") + ":").Style(mutedStyle)
+			if len(similar) == 0 {
+				mygoUI.Text(m.L("None")).Style(mutedStyle)
+				return
+			}
+			count := min(4, len(similar))
 			names := make([]string, count)
 			ids := make([]string, count)
 			for i := 0; i < count; i++ {
-				names[i] = info.SimilarArtists[i].Name
-				ids[i] = info.SimilarArtists[i].ID
+				names[i] = similar[i].Name
+				ids[i] = similar[i].ID
 			}
-			mygoUI.Row().Style(s.Wrap(true), s.Gap(4), s.Align(s.Center)).Children(func() {
-				mygoUI.Text(m.L("Similar artists") + ":").Style(mutedStyle)
-				m.multiRouteLinks(names, ids, "artist:")
-			})
-		}
+			m.multiRouteLinks(names, ids, "artist:", s.SingleLine(true))
+		})
 	})
 }

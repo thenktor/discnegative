@@ -12,9 +12,12 @@ import (
 // cover widget until a thumbnail is available. If onPlay is non-nil, a centered
 // play button appears while the cover is hovered; clicking the rest of the
 // cover still calls onOpen.
-func (m *Model) coverView(id func() string, placeholder *mygoUI.SVG, onOpen func(), onPlay func()) mygoUI.Element {
-	source := m.cover(id)
-	cover := mygoUI.ZStack().Group().Style(s.Width(s.Fill), s.Height(s.Fill), m.imageRadius())
+func (m *Model) coverView(id func() string, placeholder mygoUI.ImageSource, onOpen func(), onPlay func(), menus ...func(*mygoUI.Menu)) mygoUI.Element {
+	return m.coverViewSource(m.cover(id), placeholder, onOpen, onPlay, menus...)
+}
+
+func (m *Model) coverViewSource(source func() mygoUI.ImageSource, placeholder mygoUI.ImageSource, onOpen func(), onPlay func(), menus ...func(*mygoUI.Menu)) mygoUI.Element {
+	cover := mygoUI.ZStack().Group().Style(s.Width(s.Fill), s.Height(s.Fill), m.imageRadius(), s.Position(s.Relative))
 	cover.Children(func() {
 		mygoUI.Show(func() bool { return source() != nil }, func() {
 			image := mygoUI.Image(source).Fit(mygoUI.Cover).
@@ -34,12 +37,27 @@ func (m *Model) coverView(id func() string, placeholder *mygoUI.SVG, onOpen func
 				box.OnClick(onOpen)
 			}
 			box.Children(func() {
-				mygoUI.Icon(placeholder).Style(
-					s.Width(s.Percent(25)), s.Height(s.Percent(25)),
-					s.TextColor(s.Palette.Text),
-				)
+				coverPlaceholderImage(placeholder)
 			})
 		})
+		if len(menus) > 0 && menus[0] != nil {
+			more := mygoUI.ButtonBase().Label(m.L("Actions")).Tooltip(m.L("Actions")).Menu(menus[0]).Style(
+				s.Position(s.Absolute), s.Right(6), s.Bottom(6),
+				s.Width(28), s.Height(28), s.Padding(4),
+				s.Background(s.RGBA(0, 0, 0, 0.45)), s.Radius(6),
+				s.TextColor(s.RGB(255, 255, 255)),
+				s.Opacity(0), s.Invisible(true),
+				s.GroupHover(s.Invisible(false), s.Opacity(0.85)),
+				s.Hover(s.Invisible(false), s.Opacity(1)),
+				mygoUI.Animate(&mygoUI.Transition{
+					Opacity: true, Pose: true,
+					Animation: mygoUI.Animation{Duration: 120 * time.Millisecond},
+				}),
+			)
+			more.Children(func() {
+				mygoUI.Icon(iconMoreVertical).Style(s.Width(18), s.Height(18))
+			})
+		}
 		if onPlay != nil {
 			play := mygoUI.ButtonBase().Label(m.L("Play")).OnClick(onPlay).Style(
 				s.Width(40), s.Height(40), s.Padding(0),
@@ -65,12 +83,32 @@ func (m *Model) coverView(id func() string, placeholder *mygoUI.SVG, onOpen func
 	return cover
 }
 
-func (m *Model) albumCover(album *mediaprovider.Album) mygoUI.Element {
+type customCoverIcon struct {
+	mygoUI.ImageSource
+}
+
+func coverPlaceholderImage(placeholder mygoUI.ImageSource) mygoUI.Element {
+	if placeholder == nil {
+		return mygoUI.Box()
+	}
+	style := s.Of(s.Width(s.Percent(25)), s.Height(s.Percent(25)), s.TextColor(s.Palette.Text))
+	switch icon := placeholder.(type) {
+	case customCoverIcon:
+		return mygoUI.Image(func() mygoUI.ImageSource { return icon.ImageSource }).Fit(mygoUI.Contain).Style(style)
+	case *mygoUI.SVG:
+		return mygoUI.Icon(icon).Style(style)
+	default:
+		return mygoUI.Image(func() mygoUI.ImageSource { return placeholder }).Fit(mygoUI.Contain).Style(style)
+	}
+}
+
+func (m *Model) albumCover(album *mediaprovider.Album, menus ...func(*mygoUI.Menu)) mygoUI.Element {
 	return m.coverView(
 		func() string { return album.CoverArtID },
 		iconDisc,
 		func() { m.navigate("album:" + album.ID) },
 		func() { m.playAlbum(album.ID) },
+		menus...,
 	)
 }
 

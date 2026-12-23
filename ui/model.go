@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"log"
@@ -51,13 +52,15 @@ type Model struct {
 	// show or hide the native tray icon without owning its lifecycle.
 	TrayVisibilityChanged func(bool)
 
-	ctx        *mygoUI.Context
-	started    bool
-	closed     atomic.Bool
-	tr         *translator
-	extras     *modelExtras
-	themes     *themeManager
-	monoFamily string
+	ctx          *mygoUI.Context
+	started      bool
+	closed       atomic.Bool
+	tr           *translator
+	extras       *modelExtras
+	themes       *themeManager
+	monoFamily   string
+	registerFont func([]byte, string) error
+	readFontFile func(string) ([]byte, error)
 
 	route      *mygoUI.Signal[string]
 	connected  *mygoUI.Signal[bool]
@@ -90,23 +93,27 @@ type Model struct {
 	selectedPlaylist *mygoUI.Signal[string]
 	selectedQueue    *mygoUI.Signal[int]
 
-	query       *mygoUI.Signal[string]
-	searchInput mygoUI.Element
+	query           *mygoUI.Signal[string]
+	searchInput     mygoUI.Element
+	pageSearchInput mygoUI.Element
+	pageSearchRoute string
 
-	nowPlaying    *mygoUI.Signal[mediaprovider.MediaItem]
-	nowCoverID    *mygoUI.Signal[string]
-	nowBackground *nowPlayingBackgroundState
-	queue         *mygoUI.Signal[[]queueItem]
-	playing       *mygoUI.Signal[bool]
-	position      *mygoUI.Signal[float64]
-	duration      *mygoUI.Signal[float64]
-	seek          *mygoUI.Signal[float64]
-	volume        *mygoUI.Signal[float64]
-	shuffle       *mygoUI.Signal[bool]
-	loopMode      *mygoUI.Signal[int]
-	lyrics        *mygoUI.Signal[*mediaprovider.Lyrics]
-	lyricsLoad    *mygoUI.Signal[bool]
-	relatedLoad   *mygoUI.Signal[bool]
+	nowPlaying       *mygoUI.Signal[mediaprovider.MediaItem]
+	nowCoverID       *mygoUI.Signal[string]
+	nowBackground    *nowPlayingBackgroundState
+	mediaInfo        *mygoUI.Signal[string]
+	mediaInfoUpdater func()
+	queue            *mygoUI.Signal[[]queueItem]
+	playing          *mygoUI.Signal[bool]
+	position         *mygoUI.Signal[float64]
+	duration         *mygoUI.Signal[float64]
+	seek             *mygoUI.Signal[float64]
+	volume           *mygoUI.Signal[float64]
+	shuffle          *mygoUI.Signal[bool]
+	loopMode         *mygoUI.Signal[int]
+	lyrics           *mygoUI.Signal[*mediaprovider.Lyrics]
+	lyricsLoad       *mygoUI.Signal[bool]
+	relatedLoad      *mygoUI.Signal[bool]
 
 	queuePercent *mygoUI.Signal[float32]
 	canBack      *mygoUI.Signal[bool]
@@ -114,9 +121,13 @@ type Model struct {
 	history      []string
 	future       []string
 
-	loadGeneration int
-	covers         map[string]*coverImage
-	coverVersion   *mygoUI.Signal[int]
+	searchIcons     map[string]mygoUI.ImageSource
+	loadGeneration  int
+	coverGeneration uint64
+	coverCancel     context.CancelFunc
+	fullCoverLoader func(string, func(image.Image, error)) context.CancelFunc
+	covers          map[string]*coverImage
+	coverVersion    *mygoUI.Signal[int]
 
 	// Login form state lives outside the dialog so a failed connection does
 	// not discard what the user entered.
@@ -176,6 +187,7 @@ func NewModel(app *backend.App) *Model {
 		nowPlaying:         mygoUI.NewSignalFunc[mediaprovider.MediaItem](nil, nil),
 		nowCoverID:         mygoUI.NewSignal(""),
 		nowBackground:      newNowPlayingBackgroundState(),
+		mediaInfo:          mygoUI.NewSignal(""),
 		queue:              mygoUI.NewSignalFunc([]queueItem(nil), nil),
 		playing:            mygoUI.NewSignal(false),
 		position:           mygoUI.NewSignal(0.0),
@@ -190,6 +202,7 @@ func NewModel(app *backend.App) *Model {
 		queuePercent:       mygoUI.NewSignal(float32(20)),
 		canBack:            mygoUI.NewSignal(false),
 		canForward:         mygoUI.NewSignal(false),
+		searchIcons:        make(map[string]mygoUI.ImageSource),
 		covers:             make(map[string]*coverImage),
 		coverVersion:       mygoUI.NewSignal(0),
 		loginNickname:      mygoUI.NewSignal(""),
@@ -212,7 +225,7 @@ func NewModel(app *backend.App) *Model {
 	}
 	m.initExtras()
 	m.themes = newThemeManager(app)
-	m.initMonoFont()
+	m.initFonts()
 	return m
 }
 
@@ -248,6 +261,11 @@ func (m *Model) Close() {
 	}
 	if m.nowBackground != nil {
 		m.nowBackground.close()
+	}
+	m.coverGeneration++
+	if m.coverCancel != nil {
+		m.coverCancel()
+		m.coverCancel = nil
 	}
 	for _, cover := range m.covers {
 		if cover.cancel != nil {
@@ -288,24 +306,21 @@ func (m *Model) start(ctx *mygoUI.Context) {
 		m.post(func() { m.setNowPlaying(pm.NowPlaying()) })
 	})
 	pm.OnQueueChange(func() { m.post(m.refreshQueue) })
-	pm.OnPlayTimeUpdate(func(cur, total float64, _ bool) {
-		m.post(func() {
-			m.position.Set(cur)
-			m.duration.Set(total)
-			m.updateSeek(cur, total)
-			m.updateCurrentLyric(cur)
-		})
+	pm.OnPlayTimeUpdate(func(cur, total float64, seeked bool) {
+		m.post(func() { m.handlePlayTimeUpdate(cur, total, seeked) })
 	})
 	pm.OnPlaying(func() {
 		m.post(func() {
 			m.playing.Set(true)
 			m.extras.playbackState.Set(int(player.Playing))
+			m.refreshMediaInfo()
 		})
 	})
 	pm.OnPaused(func() {
 		m.post(func() {
 			m.playing.Set(false)
 			m.extras.playbackState.Set(int(player.Paused))
+			m.refreshMediaInfo()
 		})
 	})
 	pm.OnStopped(func() {
@@ -314,6 +329,7 @@ func (m *Model) start(ctx *mygoUI.Context) {
 			m.extras.playbackState.Set(int(player.Stopped))
 			m.position.Set(0)
 			m.seek.Set(0)
+			m.refreshMediaInfo()
 		})
 	})
 	pm.OnVolumeChange(func(v int) { m.post(func() { m.volume.Set(float64(v)) }) })
@@ -389,6 +405,22 @@ func (m *Model) startupRoute() string {
 	}
 }
 
+func (m *Model) refreshMediaInfo() {
+	if m.mediaInfoUpdater != nil {
+		m.mediaInfoUpdater()
+		return
+	}
+	m.updateMediaInfo()
+}
+
+func (m *Model) handlePlayTimeUpdate(cur, total float64, seeked bool) {
+	m.position.Set(cur)
+	m.duration.Set(total)
+	m.updateSeek(cur, total)
+	m.updateCurrentLyric(cur)
+	m.refreshMediaInfo()
+}
+
 func (m *Model) setNowPlaying(item mediaprovider.MediaItem) {
 	previousID := ""
 	if previous := m.nowPlaying.Peek(); previous != nil {
@@ -407,10 +439,12 @@ func (m *Model) setNowPlaying(item mediaprovider.MediaItem) {
 	if item == nil {
 		m.nowCoverID.Set("")
 		m.updateNowPlayingBackground(false)
+		m.refreshMediaInfo()
 		return
 	}
 	m.nowCoverID.Set(item.Metadata().CoverArtID)
 	m.updateNowPlayingBackground(false)
+	m.refreshMediaInfo()
 }
 
 func (m *Model) refreshPlayback() {
@@ -555,7 +589,7 @@ func (m *Model) connect(conf *backend.ServerConfig, password string) {
 				m.connecting.Set(false)
 				m.errorText.Set(err.Error())
 				m.status.Set("")
-				m.loginOpen.Set(true)
+				m.showServerDialog(conf, password)
 			})
 		}
 	}()
@@ -609,7 +643,7 @@ func (m *Model) submitLogin() {
 	m.connect(conf, password)
 }
 
-func (m *Model) editServer(conf *backend.ServerConfig) {
+func (m *Model) showServerDialog(conf *backend.ServerConfig, password string) {
 	m.loginServerID.Set(conf.ID.String())
 	m.loginNickname.Set(conf.Nickname)
 	m.loginURL.Set(conf.Hostname)
@@ -617,9 +651,13 @@ func (m *Model) editServer(conf *backend.ServerConfig) {
 	m.loginUsername.Set(conf.Username)
 	m.loginLegacy.Set(conf.LegacyAuth)
 	m.loginInsecure.Set(conf.SkipSSLVerify)
-	password, _ := m.App.ServerManager.GetServerPassword(conf.ID)
 	m.loginPassword.Set(password)
 	m.loginOpen.Set(true)
+}
+
+func (m *Model) editServer(conf *backend.ServerConfig) {
+	password, _ := m.App.ServerManager.GetServerPassword(conf.ID)
+	m.showServerDialog(conf, password)
 }
 
 func (m *Model) newServer() {
@@ -634,6 +672,55 @@ func (m *Model) newServer() {
 	m.loginOpen.Set(true)
 }
 
+type replayGainSetter interface {
+	SetReplayGainMode(player.ReplayGainMode)
+}
+
+func applyReplayGainMode(config backend.ReplayGainConfig, setter replayGainSetter, mode player.ReplayGainMode) {
+	if config.Mode == backend.ReplayGainAuto && setter != nil {
+		setter.SetReplayGainMode(mode)
+	}
+}
+
+func replayGainModeForRoute(route string) player.ReplayGainMode {
+	kind, _, _ := strings.Cut(route, ":")
+	if kind == "album" {
+		return player.ReplayGainAlbum
+	}
+	return player.ReplayGainTrack
+}
+
+func replayGainModeForMedia(kind string, shuffle bool) player.ReplayGainMode {
+	switch kind {
+	case "album":
+		return player.ReplayGainAlbum
+	case "artist":
+		if !shuffle {
+			return player.ReplayGainAlbum
+		}
+	}
+	return player.ReplayGainTrack
+}
+
+func (m *Model) setReplayGainMode(mode player.ReplayGainMode) {
+	if m.App == nil || m.App.Config == nil || m.App.PlaybackManager == nil {
+		return
+	}
+	applyReplayGainMode(m.App.Config.ReplayGain, m.App.PlaybackManager, mode)
+}
+
+func (m *Model) setReplayGainModeForRoute() {
+	route := ""
+	if m.route != nil {
+		route = m.route.Peek()
+	}
+	m.setReplayGainMode(replayGainModeForRoute(route))
+}
+
+func (m *Model) setReplayGainModeForMedia(kind string, shuffle bool) {
+	m.setReplayGainMode(replayGainModeForMedia(kind, shuffle))
+}
+
 func (m *Model) playTracks(tracks []*mediaprovider.Track, trackID string) {
 	index := 0
 	for i, track := range tracks {
@@ -643,6 +730,7 @@ func (m *Model) playTracks(tracks []*mediaprovider.Track, trackID string) {
 		}
 	}
 	m.App.PlaybackManager.LoadTracksAndPlayAtIdx(tracks, m.shuffle.Peek(), index)
+	m.setReplayGainModeForRoute()
 }
 
 func (m *Model) playAlbum(id string) {

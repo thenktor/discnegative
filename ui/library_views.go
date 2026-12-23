@@ -30,7 +30,7 @@ func (m *Model) albumGridSized(items *mygoUI.Signal[[]*mediaprovider.Album], siz
 		func(album *mediaprovider.Album, r mygoUI.ListRow) {
 			r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.albumMenu(menu, album) })
 			mygoUI.Column().Style(fillStyle, s.Gap(5), s.Align(s.Center)).Children(func() {
-				m.albumCover(album).Style(s.Grow(1), s.MinHeight(0))
+				m.albumCover(album, func(menu *mygoUI.Menu) { m.albumMenu(menu, album) }).Style(s.Grow(1), s.MinHeight(0))
 				m.routeLink(album.Name, "album:"+album.ID).Style(s.Width(s.Fill), s.SingleLine(true), s.FontWeight(s.Bold))
 				mygoUI.Row().Style(s.Width(s.Fill), s.FontSize(fyneSubTextSize), s.Overflow(s.Clip)).Children(func() {
 					m.multiRouteLinks(album.ArtistNames, album.ArtistIDs, "artist:")
@@ -201,10 +201,10 @@ func (m *Model) playlistGrid() {
 				r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.playlistMenu(menu, playlist) })
 				mygoUI.Column().Style(fillStyle, s.Gap(5)).Children(func() {
 					m.coverView(func() string { return playlist.CoverArtID }, iconPlaylist,
-						func() { m.showCover(playlist.CoverArtID) }, nil).Style(s.Grow(1), s.MinHeight(0))
+						func() { m.showCover(playlist.CoverArtID) }, nil,
+						func(menu *mygoUI.Menu) { m.playlistMenu(menu, playlist) }).Style(s.Grow(1), s.MinHeight(0))
 					m.routeLink(playlist.Name, "playlist:"+playlist.ID).Style(s.SingleLine(true), s.FontWeight(s.Bold))
 					mygoUI.Text(fmt.Sprintf("%d %s", playlist.TrackCount, m.L("Tracks"))).Style(mutedStyle)
-					iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.playlistMenu(menu, playlist) })
 				})
 			}).CellSize(size, size+60).
 			SelectMany(m.extras.playlistSelection).Select(m.selectedPlaylist).
@@ -282,28 +282,13 @@ func (m *Model) searchResultList() {
 	list := mygoUI.List(m.results, func(result *mediaprovider.SearchResult) string {
 		return fmt.Sprintf("%d:%s", result.Type, result.ID)
 	}, func(result *mediaprovider.SearchResult, r mygoUI.ListRow) {
-		placeholder := iconMusicNotes
-		switch result.Type {
-		case mediaprovider.ContentTypeAlbum:
-			placeholder = iconDisc
-		case mediaprovider.ContentTypeArtist:
-			placeholder = iconPeople
-		case mediaprovider.ContentTypePlaylist:
-			placeholder = iconPlaylist
-		case mediaprovider.ContentTypeRadioStation:
-			placeholder = iconBroadcast
-		}
 		r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
 		mygoUI.Row().Style(rowStyle).Children(func() {
-			m.coverView(func() string { return result.CoverID }, placeholder,
+			m.coverView(func() string { return result.CoverID }, m.searchResultPlaceholder(result),
 				func() { m.showCover(result.CoverID) }, nil).Style(s.Width(42), s.Height(42), s.NoShrink(true))
 			mygoUI.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				mygoUI.Text(result.Name).Style(s.SingleLine(true), s.FontWeight(s.Bold))
-				subtitle := m.L(result.Type.String())
-				if result.ArtistName != "" {
-					subtitle += " · " + result.ArtistName
-				}
-				mygoUI.Text(subtitle).Style(s.SingleLine(true), mutedStyle)
+				mygoUI.Text(m.searchResultSubtitle(result)).Style(s.SingleLine(true), mutedStyle)
 			})
 			iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
 		})

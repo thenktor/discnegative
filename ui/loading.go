@@ -228,7 +228,7 @@ func (m *Model) loadRoute(route string) {
 				m.tracks.Set(playlist.Tracks)
 				m.detailTitle.Set(playlist.Name)
 				m.detailSubtitle.Set(playlist.Description)
-				m.detailCoverID.Set(playlist.CoverArtID)
+				m.detailCoverID.Set(playlistCoverID(playlist))
 				m.detailKind.Set("tracks")
 				m.extras.detailPlaylist.Set(&playlist.Playlist)
 			})
@@ -254,6 +254,13 @@ func (m *Model) loadRoute(route string) {
 			m.failLoad(route, generation, fmt.Errorf("unknown route %q", route))
 		}
 	}()
+}
+
+func playlistCoverID(playlist *mediaprovider.PlaylistWithTracks) string {
+	if playlist.CoverArtID != "" {
+		return playlist.CoverArtID
+	}
+	return playlist.ID
 }
 
 func (m *Model) submitSearch() {

@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	mygoUI "github.com/egoist/mygo/ui"
 	"github.com/thenktor/discnegative/backend/mediaprovider"
 	"github.com/thenktor/discnegative/backend/player"
@@ -11,10 +12,14 @@ import (
 func newNowPlayingStatusTestModel() *Model {
 	return &Model{
 		tr:          newTranslator("en"),
+		route:       mygoUI.NewSignal(routeNowPlaying),
+		status:      mygoUI.NewSignal(""),
+		loading:     mygoUI.NewSignal(false),
 		extras:      &modelExtras{playbackState: mygoUI.NewSignal(int(player.Stopped))},
 		position:    mygoUI.NewSignal(0.0),
 		duration:    mygoUI.NewSignal(0.0),
 		detailTab:   mygoUI.NewSignal(0),
+		mediaInfo:   mygoUI.NewSignal(""),
 		lyricsLoad:  mygoUI.NewSignal(false),
 		relatedLoad: mygoUI.NewSignal(false),
 	}
@@ -42,17 +47,17 @@ func TestNowPlayingLoadingUsesActiveTab(t *testing.T) {
 	}
 }
 
-func TestNowPlayingStatusLoadingDoesNotChangeLayout(t *testing.T) {
+func TestGlobalStatusLoadingDoesNotChangeLayout(t *testing.T) {
 	m := newNowPlayingStatusTestModel()
-	tt := mygoUI.NewTester(m.nowPlayingStatusBar, 400, 40)
-	before, ok := tt.Find("now-playing-status")
+	tt := mygoUI.NewTester(m.globalStatusBar, 400, 40)
+	before, ok := tt.Find("status-bar")
 	if !ok {
 		t.Fatal("status bar not found")
 	}
 
 	m.lyricsLoad.Set(true)
 	tt.Frame()
-	after, ok := tt.Find("now-playing-status")
+	after, ok := tt.Find("status-bar")
 	if !ok {
 		t.Fatal("status bar disappeared while loading")
 	}
@@ -70,9 +75,89 @@ func TestNowPlayingStatusLoadingDoesNotChangeLayout(t *testing.T) {
 
 	m.lyricsLoad.Set(false)
 	tt.Frame()
-	hidden, _ := tt.Find("now-playing-status")
+	hidden, _ := tt.Find("status-bar")
 	if hidden != before {
 		t.Fatalf("status bar changed from %+v to %+v after loading", before, hidden)
+	}
+}
+
+func TestGlobalStatusText(t *testing.T) {
+	m := newNowPlayingStatusTestModel()
+	m.route.Set(routeAlbums)
+	m.status.Set("Working")
+	left, right := m.globalStatusText()
+	if left != "Working" || right != "" {
+		t.Fatalf("idle status = %q/%q, want Working/empty", left, right)
+	}
+	m.loading.Set(true)
+	left, right = m.globalStatusText()
+	if left != "Working" || right != "Loading…" {
+		t.Fatalf("loading status = %q/%q, want Working/Loading…", left, right)
+	}
+
+	m.route.Set(routeNowPlaying)
+	m.mediaInfo.Set("MP3 44.1 kHz, 191 kbps")
+	m.status.Set("Server")
+	m.loading.Set(false)
+	left, right = m.globalStatusText()
+	if left != "MP3 44.1 kHz, 191 kbps" || right != "Server" {
+		t.Fatalf("Now Playing status = %q/%q", left, right)
+	}
+	m.lyricsLoad.Set(true)
+	_, right = m.globalStatusText()
+	if right != "Loading…" {
+		t.Fatalf("Now Playing loading = %q, want Loading…", right)
+	}
+}
+
+func TestGlobalStatusBarHiddenWhenIdleOutsideNowPlaying(t *testing.T) {
+	m := newNowPlayingStatusTestModel()
+	m.route.Set(routeAlbums)
+	tt := mygoUI.NewTester(m.globalStatusBar, 400, 40)
+	if rect, ok := tt.Find("status-bar"); ok && rect.W > 0 && rect.H > 0 {
+		t.Fatalf("idle status bar is visible outside Now Playing: %+v", rect)
+	}
+}
+
+func TestGlobalStatusBarAlwaysPresentOnNowPlaying(t *testing.T) {
+	m := newNowPlayingStatusTestModel()
+	tt := mygoUI.NewTester(m.globalStatusBar, 400, 40)
+	rect, ok := tt.Find("status-bar")
+	if !ok || rect.H != 26 {
+		t.Fatalf("Now Playing status bar = %+v, %v; want permanent 26 DIP bar", rect, ok)
+	}
+}
+
+func TestGlobalStatusOverlayDoesNotChangePageLayout(t *testing.T) {
+	m := newNowPlayingStatusTestModel()
+	m.route.Set(routeAlbums)
+	tt := mygoUI.NewTester(func() {
+		mygoUI.Column().Style(fillStyle, s.Position(s.Relative)).Children(func() {
+			mygoUI.Box().Label("page").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+			m.globalStatusBar()
+		})
+	}, 400, 400)
+	before, _ := tt.Find("page")
+
+	m.loading.Set(true)
+	tt.Frame()
+	after, _ := tt.Find("page")
+	if after != before {
+		t.Fatalf("page changed from %+v to %+v when status appeared", before, after)
+	}
+	status, ok := tt.Find("status-bar")
+	if !ok || status.Y != 374 || status.H != 26 {
+		t.Fatalf("overlay status bar = %+v, %v; want y=374 h=26", status, ok)
+	}
+
+	m.loading.Set(false)
+	tt.Frame()
+	hiddenPage, _ := tt.Find("page")
+	if hiddenPage != before {
+		t.Fatalf("page changed from %+v to %+v when status disappeared", before, hiddenPage)
+	}
+	if rect, ok := tt.Find("status-bar"); ok && rect.W > 0 && rect.H > 0 {
+		t.Fatalf("status bar remained visible after loading: %+v", rect)
 	}
 }
 

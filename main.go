@@ -106,14 +106,14 @@ func main() {
 			closeToTray := myApp.Config.Application.CloseToSystemTray && tray != nil
 			if !event.Quitting && (runtime.GOOS == "darwin" || closeToTray) {
 				event.PreventDefault()
-				window.Hide()
+				hideAppWindow(window, closeToTray)
 			}
 		})
 	})
 
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
 		if !hasVisibleWindows && window != nil {
-			window.Show()
+			showAppWindow(window, myApp.Config.Application.CloseToSystemTray && tray != nil)
 		}
 	})
 	mygo.App.OnWindowAllClosed(func() {
@@ -135,7 +135,7 @@ func main() {
 
 	myApp.OnReactivate = func() {
 		if window != nil {
-			window.Show()
+			showAppWindow(window, myApp.Config.Application.CloseToSystemTray && tray != nil)
 		}
 	}
 	myApp.OnExit = mygo.App.Quit
@@ -201,10 +201,43 @@ func adjustVolume(model *appUI.Model, delta int) {
 	model.App.PlaybackManager.SetVolume(volume)
 }
 
+type dockVisibility interface {
+	Hide()
+	Show()
+}
+
+func updateDockVisibility(dock dockVisibility, goos string, closeToTray, windowVisible bool) {
+	if goos != "darwin" {
+		return
+	}
+	if windowVisible {
+		dock.Show()
+		return
+	}
+	if closeToTray {
+		dock.Hide()
+	}
+}
+
+func showAppWindow(window *mygo.Window, closeToTray bool) {
+	window.Show()
+	updateDockVisibility(mygo.App.Dock, runtime.GOOS, closeToTray, true)
+}
+
+func hideAppWindow(window *mygo.Window, closeToTray bool) {
+	window.Hide()
+	updateDockVisibility(mygo.App.Dock, runtime.GOOS, closeToTray, false)
+}
+
 func trayMenu(model *appUI.Model, window *mygo.Window, getTray func() *mygo.Tray) *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "Show " + res.DisplayName, Click: func(*mygo.MenuItem, *mygo.Window) { window.Show(); window.Focus() }},
-		{Label: "Hide", Click: func(*mygo.MenuItem, *mygo.Window) { window.Hide() }},
+		{Label: "Show " + res.DisplayName, Click: func(*mygo.MenuItem, *mygo.Window) {
+			showAppWindow(window, model.App.Config.Application.CloseToSystemTray && getTray() != nil)
+			window.Focus()
+		}},
+		{Label: "Hide", Click: func(*mygo.MenuItem, *mygo.Window) {
+			hideAppWindow(window, model.App.Config.Application.CloseToSystemTray && getTray() != nil)
+		}},
 		mygo.Separator(),
 		{Label: "Play/Pause", Click: func(*mygo.MenuItem, *mygo.Window) { model.App.PlaybackManager.PlayPause() }},
 		{Label: "Previous", Click: func(*mygo.MenuItem, *mygo.Window) { model.App.PlaybackManager.SeekBackOrPrevious() }},

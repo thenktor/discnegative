@@ -295,14 +295,15 @@ func (a *App) readConfig() {
 func (a *App) startConfigWriter(ctx context.Context) {
 	tick := time.NewTicker(2 * time.Minute)
 	go func() {
-		select {
-		case <-ctx.Done():
-			tick.Stop()
-			return
-		case <-tick.C:
-			if !reflect.DeepEqual(&a.lastWrittenCfg, a.Config) {
-				a.Config.WriteConfigFile(a.configFilePath())
-				a.lastWrittenCfg = *a.Config
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if !reflect.DeepEqual(&a.lastWrittenCfg, a.Config) {
+					_ = a.SaveConfigFile() // errors are logged by SaveConfigFile
+				}
 			}
 		}
 	}()
@@ -545,9 +546,13 @@ func (a *App) LoadSavedPlayQueue() error {
 	return nil
 }
 
-func (a *App) SaveConfigFile() {
-	a.Config.WriteConfigFile(a.configFilePath())
-	a.lastWrittenCfg = *a.Config
+func (a *App) SaveConfigFile() error {
+	if err := a.Config.WriteConfigFile(a.configFilePath()); err != nil {
+		log.Printf("could not write config file: %v", err)
+		return err
+	}
+	a.lastWrittenCfg = a.Config.deepCopy()
+	return nil
 }
 
 func (a *App) checkFlagsAndSendIPCMsg(cli *ipc.Client) error {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
@@ -115,6 +116,52 @@ func TestCoverPlayButtonHoverAndClick(t *testing.T) {
 	tt.Advance(200 * time.Millisecond)
 	if err := tt.Click("Play"); err == nil {
 		t.Fatal("play button remained clickable after the pointer left the cover")
+	}
+}
+
+func TestCoverMoreButtonHoverAndMenu(t *testing.T) {
+	m := newCoverTestModel()
+	builds := 0
+	menu := func(menu *mygoUI.Menu) {
+		builds++
+		menu.Item("Test action")
+	}
+	tt := mygoUI.NewTester(func() {
+		m.coverView(func() string { return "" }, iconDisc, func() {}, nil, menu).
+			Label("cover").Style(s.Width(200), s.Height(200), s.Margin(20))
+	}, 240, 240)
+
+	if err := tt.Click("Actions"); err == nil {
+		t.Fatal("more button took a click before the cover was hovered")
+	}
+	if _, ok := tt.Find("Favorite"); ok {
+		t.Fatal("unexpected favorite button on cover")
+	}
+	cover, _ := tt.Find("cover")
+	corner := mygoUI.Point{X: cover.X + 5, Y: cover.Y + 5}
+	tt.MoveTo(corner)
+	tt.Advance(200 * time.Millisecond)
+	more, ok := tt.Find("Actions")
+	if !ok || more.W != 28 || more.H != 28 {
+		t.Fatalf("more button after hover = %+v, %v; want visible 28×28", more, ok)
+	}
+	wantX := cover.X + cover.W - 34
+	wantY := cover.Y + cover.H - 34
+	if more.X-wantX > 1 || wantX-more.X > 1 || more.Y-wantY > 1 || wantY-more.Y > 1 {
+		t.Fatalf("more button position = %+v, want x≈%v y≈%v", more, wantX, wantY)
+	}
+
+	if err := tt.Click("Actions"); err != nil {
+		t.Fatalf("click more button: %v", err)
+	}
+	if builds == 0 || !slices.Contains(tt.Menu(), "Test action") {
+		t.Fatalf("more menu did not open: builds=%d menu=%v", builds, tt.Menu())
+	}
+	tt.Key(0, mygoUI.KeyEscape)
+	tt.MoveTo(mygoUI.Point{})
+	tt.Advance(200 * time.Millisecond)
+	if err := tt.Click("Actions"); err == nil {
+		t.Fatal("more button remained clickable after the pointer left the cover")
 	}
 }
 

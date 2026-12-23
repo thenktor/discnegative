@@ -1,7 +1,9 @@
 package backend
 
 import (
+	"errors"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/google/uuid"
@@ -124,7 +126,7 @@ type NowPlayingPageConfig struct {
 }
 
 type PlaybackConfig struct {
-	EndlessPlay            bool
+	EndlessPlay              bool
 	Shuffle                  bool
 	RepeatMode               string
 	SkipOneStarWhenShuffling bool
@@ -180,12 +182,12 @@ type Config struct {
 	PlaylistsPage    PlaylistsPageConfig
 	TracksPage       TracksPageConfig
 	NowPlayingConfig NowPlayingPageConfig
-	Playback    PlaybackConfig
-	LocalPlayback LocalPlaybackConfig
-	Scrobbling    ScrobbleConfig
-	ReplayGain    ReplayGainConfig
-	Transcoding   TranscodingConfig
-	Theme         ThemeConfig
+	Playback         PlaybackConfig
+	LocalPlayback    LocalPlaybackConfig
+	Scrobbling       ScrobbleConfig
+	ReplayGain       ReplayGainConfig
+	Transcoding      TranscodingConfig
+	Theme            ThemeConfig
 }
 
 var SupportedStartupPages = []string{"Albums", "Favorites", "Playlists", "Artists", "All Tracks"}
@@ -260,8 +262,8 @@ func DefaultConfig(appVersionTag string) *Config {
 		},
 		Playback: PlaybackConfig{
 			EndlessPlay: false,
-			Shuffle:    false,
-			RepeatMode: "None",
+			Shuffle:     false,
+			RepeatMode:  "None",
 		},
 		LocalPlayback: LocalPlaybackConfig{
 			// "auto" is the name to pass to MPV for autoselecting the output device
@@ -313,21 +315,65 @@ func ReadConfigFile(filepath, appVersionTag string) (*Config, error) {
 
 var writeLock sync.Mutex
 
-func (c *Config) WriteConfigFile(filepath string) error {
+var ErrConfigWriteInProgress = errors.New("config write already in progress")
+
+func (c *Config) WriteConfigFile(path string) error {
 	if !writeLock.TryLock() {
-		return nil // another write in progress
+		return ErrConfigWriteInProgress
 	}
 	defer writeLock.Unlock()
 
 	// clear deprecated global SkipSSLVerify after migrating to per-server settings
 	c.Application.SkipSSLVerify = false
-	b, err := toml.Marshal(c)
+	data, err := toml.Marshal(c)
 	if err != nil {
 		return err
 	}
-	os.WriteFile(filepath, b, 0o644)
 
-	return nil
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	// Create the temporary file in the same directory so the final rename is
+	// atomic. The original file remains untouched until every write and sync
+	// has succeeded.
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	defer func() {
+		tmp.Close()
+		os.Remove(tmpPath)
+	}()
+	if err := tmp.Chmod(mode); err != nil {
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
+}
+
+func (c *Config) deepCopy() Config {
+	data, err := toml.Marshal(c)
+	if err != nil {
+		return *c
+	}
+	var clone Config
+	if err := toml.Unmarshal(data, &clone); err != nil {
+		return *c
+	}
+	return clone
 }
 
 func (c *Config) migrateDeprecatedSettings() {

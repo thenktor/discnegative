@@ -155,19 +155,6 @@ func (m *Model) playbackSettings() {
 			m.App.Config.ReplayGain.PreventClipping = value
 			m.applyReplayGain()
 		})
-		m.boolSetting(m.extras.settingsScrobble, m.L("Send playback statistics to server"), func(value bool) {
-			m.App.Config.Scrobbling.Enabled = value
-		})
-		m.settingRow(m.L("Scrobble threshold (seconds)"), func() {
-			m.intSetting(m.extras.settingsScrobbleTime, m.L("Scrobble threshold (seconds)"), 0, 3600, func(value int) {
-				m.App.Config.Scrobbling.ThresholdTimeSeconds = value
-			})
-		})
-		m.settingRow(m.L("Scrobble threshold (%)"), func() {
-			m.intSetting(m.extras.settingsScrobblePercent, m.L("Scrobble threshold (%)"), 1, 100, func(value int) {
-				m.App.Config.Scrobbling.ThresholdPercent = value
-			})
-		})
 		m.boolSetting(m.extras.settingsSkipOneStar, m.L("Skip one-star tracks"), func(value bool) {
 			m.App.Config.Playback.SkipOneStarWhenShuffling = value
 		})
@@ -181,14 +168,24 @@ func (m *Model) playbackSettings() {
 			m.App.PlaybackManager.SetEndlessPlay(value)
 			m.App.Config.Playback.EndlessPlay = value
 		})
+		m.settingRow(m.L("Enqueue batch size"), func() {
+			m.intSetting(m.extras.settingsEnqueueBatch, m.L("Enqueue batch size"), backend.MinEnqueueBatchSize, backend.MaxEnqueueBatchSize, func(value int) {
+				m.App.Config.Application.EnqueueBatchSize = value
+			})
+		})
+		m.boolSetting(m.extras.settingsPlayInOrder, m.L("Play albums in order"), func(value bool) {
+			m.App.Config.AlbumsPage.PlayInOrder = value
+		})
+		m.settingRow(m.L("Shuffle mode"), func() {
+			m.selectSetting(m.extras.settingsShuffleMode, []string{"Tracks", "Albums"}, m.L("Shuffle mode"), func(value string) {
+				m.App.Config.AlbumsPage.ShuffleMode = value
+			})
+		})
 	})
 }
 
 func (m *Model) advancedSettings() {
 	m.settingsSection(m.L("Advanced"), func() {
-		m.boolSetting(m.extras.settingsCloseTray, m.L("Close to system tray"), func(value bool) {
-			m.App.Config.Application.CloseToSystemTray = value
-		})
 		m.boolSetting(m.extras.settingsMultiInstance, m.L("Allow multiple app instances"), func(value bool) {
 			m.App.Config.Application.AllowMultiInstance = value
 		})
@@ -216,9 +213,6 @@ func (m *Model) advancedSettings() {
 			m.App.Config.Application.EnablePasswordStorage = value
 			m.restartRequired()
 		})
-		m.boolSetting(m.extras.settingsSaveQueueServer, m.L("Save play queue to server"), func(value bool) {
-			m.App.Config.Application.SaveQueueToServer = value
-		})
 		m.boolSetting(m.extras.settingsPreventScreensaver, m.L("Prevent screensaver on Now Playing page"), func(value bool) {
 			m.App.Config.Application.PreventScreensaverOnNowPlayingPage = value
 		})
@@ -233,39 +227,7 @@ func (m *Model) advancedSettings() {
 				m.App.Config.Application.RequestTimeoutSeconds = value
 			})
 		})
-		m.settingRow(m.L("Enqueue batch size"), func() {
-			m.intSetting(m.extras.settingsEnqueueBatch, m.L("Enqueue batch size"), backend.MinEnqueueBatchSize, backend.MaxEnqueueBatchSize, func(value int) {
-				m.App.Config.Application.EnqueueBatchSize = value
-			})
-		})
-		m.boolSetting(m.extras.settingsShowYears, m.L("Show year in album grid and now playing"), func(value bool) {
-			m.App.Config.AlbumsPage.ShowYears = value
-		})
-		m.boolSetting(m.extras.settingsShowFavoriteYears, m.L("Show year in favorite albums"), func(value bool) {
-			m.App.Config.FavoritesPage.ShowAlbumYears = value
-		})
-		m.boolSetting(m.extras.settingsNowPlayingBackground, m.L("Use blurred album cover for Now Playing page background"), func(value bool) {
-			m.App.Config.NowPlayingConfig.UseBackgroundImage = value
-			m.updateNowPlayingBackground(true)
-		})
-		m.settingRow(m.L("Now Playing initial view"), func() {
-			m.selectSetting(m.extras.settingsNowPlayingInitialView, []string{"Lyrics", "Related"}, m.L("Now Playing initial view"), func(value string) {
-				m.App.Config.NowPlayingConfig.InitialView = value
-			})
-		})
-		m.boolSetting(m.extras.settingsPlayInOrder, m.L("Play albums in order"), func(value bool) {
-			m.App.Config.AlbumsPage.PlayInOrder = value
-		})
-		m.settingRow(m.L("Shuffle mode"), func() {
-			m.selectSetting(m.extras.settingsShuffleMode, []string{"Tracks", "Albums"}, m.L("Shuffle mode"), func(value string) {
-				m.App.Config.AlbumsPage.ShuffleMode = value
-			})
-		})
-		m.boolSetting(m.extras.settingsDisableFavorites, m.L("Disable favorite (heart) button for tracks"), func(value bool) {
-			m.App.Config.Application.DisableFavoriteButton = value
-		})
-		m.boolSetting(m.extras.settingsDisableRatings, m.L("Disable 5-star ratings for tracks"), func(value bool) {
-			m.App.Config.Application.DisableRatings = value
-		})
 	})
+	m.librarySettingsSection()
+	m.aboutSettingsSection()
 }

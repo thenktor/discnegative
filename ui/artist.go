@@ -140,7 +140,7 @@ func (m *Model) artistAlbumGroup(group albumGroup, showTitle bool) {
 			func(album *mediaprovider.Album, r mygoUI.ListRow) {
 				r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.albumMenu(menu, album) })
 				mygoUI.Column().Style(fillStyle, s.Gap(4)).Children(func() {
-					m.albumCover(album).Style(s.Grow(1), s.MinHeight(0))
+					m.albumCover(album, func(menu *mygoUI.Menu) { m.albumMenu(menu, album) }).Style(s.Grow(1), s.MinHeight(0))
 					m.routeLink(album.Name, "album:"+album.ID).Style(s.SingleLine(true), s.FontWeight(s.Bold))
 					mygoUI.Text(fmt.Sprintf("%d", album.YearOrZero())).Style(s.TextColor(s.Palette.Text), s.FontSize(fyneSuffixSize))
 				})

@@ -62,6 +62,7 @@ func (m *Model) playTracksWithShuffle(tracks []*mediaprovider.Track, trackID str
 			break
 		}
 	}
+	m.setReplayGainModeForRoute()
 	m.App.PlaybackManager.LoadTracksAndPlayAtIdx(tracks, shuffle, index)
 }
 
@@ -172,6 +173,7 @@ func (m *Model) playSongRadio(track *mediaprovider.Track) {
 			}
 		}
 		m.App.PlaybackManager.LoadTracks(queue, backend.Replace, false)
+		m.setReplayGainModeForRoute()
 		m.App.PlaybackManager.PlayFromBeginning()
 		return nil
 	})
@@ -179,16 +181,7 @@ func (m *Model) playSongRadio(track *mediaprovider.Track) {
 
 func (m *Model) playArtistRadio(artistID string) {
 	m.perform(m.L("Play Artist Radio"), func() error {
-		tracks, err := m.App.ServerManager.Server.GetSimilarTracks(artistID, backend.RadioTrackCount)
-		if err != nil {
-			return err
-		}
-		if len(tracks) == 0 {
-			return fmt.Errorf("%s", m.L("No tracks found"))
-		}
-		m.App.PlaybackManager.LoadTracks(tracks, backend.Replace, false)
-		m.App.PlaybackManager.PlayFromBeginning()
-		return nil
+		return m.App.PlaybackManager.PlaySimilarSongs(artistID)
 	})
 }
 
@@ -337,6 +330,7 @@ func (m *Model) playArtist(artistID string, shuffle bool) {
 		if err != nil {
 			return err
 		}
+		m.setReplayGainModeForMedia("artist", shuffle)
 		m.App.PlaybackManager.LoadTracksAndPlayAtIdx(tracks, shuffle, 0)
 		return nil
 	})

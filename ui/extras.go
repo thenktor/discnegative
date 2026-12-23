@@ -127,6 +127,7 @@ type modelExtras struct {
 	updateChecking *mygoUI.Signal[bool]
 	whatsNewOpen   *mygoUI.Signal[bool]
 	aboutTab       *mygoUI.Signal[int]
+	settingsTab    *mygoUI.Signal[int]
 	coverOpen      *mygoUI.Signal[bool]
 
 	quickOpen       *mygoUI.Signal[bool]
@@ -160,6 +161,10 @@ type modelExtras struct {
 	settingsThemeFile             *mygoUI.Signal[string]
 	settingsRoundedCorners        *mygoUI.Signal[bool]
 	settingsUIScale               *mygoUI.Signal[string]
+	settingsLanguage              *mygoUI.Signal[string]
+	settingsFontNormal            *mygoUI.Signal[string]
+	settingsFontBold              *mygoUI.Signal[string]
+	settingsFontMono              *mygoUI.Signal[string]
 	settingsCloseTray             *mygoUI.Signal[bool]
 	settingsMultiInstance         *mygoUI.Signal[bool]
 	settingsAutoUpdate            *mygoUI.Signal[bool]
@@ -273,6 +278,7 @@ func (m *Model) initExtras() {
 		updateChecking:                mygoUI.NewSignal(false),
 		whatsNewOpen:                  mygoUI.NewSignal(false),
 		aboutTab:                      mygoUI.NewSignal(0),
+		settingsTab:                   mygoUI.NewSignal(settingsTabIndex(cfg.Application.SettingsTab)),
 		coverOpen:                     mygoUI.NewSignal(false),
 		quickOpen:                     mygoUI.NewSignal(false),
 		quickQuery:                    mygoUI.NewSignal(""),
@@ -298,6 +304,10 @@ func (m *Model) initExtras() {
 		settingsThemeFile:             mygoUI.NewSignal(cfg.Theme.ThemeFile),
 		settingsRoundedCorners:        mygoUI.NewSignal(cfg.Theme.UseRoundedImageCorners),
 		settingsUIScale:               mygoUI.NewSignal(cfg.Application.UIScaleSize),
+		settingsLanguage:              mygoUI.NewSignal(cfg.Application.Language),
+		settingsFontNormal:            mygoUI.NewSignal(cfg.Application.FontNormalTTF),
+		settingsFontBold:              mygoUI.NewSignal(cfg.Application.FontBoldTTF),
+		settingsFontMono:              mygoUI.NewSignal(cfg.Application.FontMonoTTF),
 		settingsCloseTray:             mygoUI.NewSignal(cfg.Application.CloseToSystemTray),
 		settingsMultiInstance:         mygoUI.NewSignal(cfg.Application.AllowMultiInstance),
 		settingsAutoUpdate:            mygoUI.NewSignal(cfg.Application.EnableAutoUpdateChecker),
@@ -313,7 +323,7 @@ func (m *Model) initExtras() {
 		settingsShowYears:             mygoUI.NewSignal(cfg.AlbumsPage.ShowYears),
 		settingsShowFavoriteYears:     mygoUI.NewSignal(cfg.FavoritesPage.ShowAlbumYears),
 		settingsNowPlayingBackground:  mygoUI.NewSignal(cfg.NowPlayingConfig.UseBackgroundImage),
-		settingsNowPlayingInitialView: mygoUI.NewSignal(cfg.NowPlayingConfig.InitialView),
+		settingsNowPlayingInitialView: mygoUI.NewSignal(nowPlayingInitialViewSetting(cfg.NowPlayingConfig.InitialView)),
 		settingsPlayInOrder:           mygoUI.NewSignal(cfg.AlbumsPage.PlayInOrder),
 		settingsShuffleMode:           mygoUI.NewSignal(cfg.AlbumsPage.ShuffleMode),
 		settingsDisableFavorites:      mygoUI.NewSignal(cfg.Application.DisableFavoriteButton),

@@ -149,6 +149,7 @@ func (m *Model) playMediaIDs(kind string, ids []string, shuffle bool, mode backe
 				return
 			}
 			if mode == backend.Replace {
+				m.setReplayGainModeForMedia(kind, shuffle)
 				m.App.PlaybackManager.LoadTracksAndPlayAtIdx(tracks, shuffle, 0)
 			} else {
 				m.App.PlaybackManager.LoadTracks(tracks, mode, false)

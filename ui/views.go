@@ -92,9 +92,6 @@ func (m *Model) toolbar() {
 		iconButton(iconSidebar, m.L("Toggle sidebar"), m.toggleQueueSidebar)
 		iconButton(iconSettings, m.L("Settings"), func() { m.navigate(routeSettings) })
 	})
-	mygoUI.Show(func() bool { return m.status.Get() != "" }, func() {
-		mygoUI.Text(m.status).Style(mutedStyle, s.Padding(2, 12), s.Background(s.Palette.Surface))
-	})
 }
 
 func (m *Model) toolbarNavButton(icon *mygoUI.SVG, label, route string) {
@@ -150,31 +147,30 @@ func (m *Model) mainArea() {
 }
 
 func (m *Model) content() {
-	mygoUI.DynamicOn(m.route.Get, func(route string) {
-		if route == routeWelcome {
-			m.welcomeView()
-			return
-		}
-		if route == routeSettings {
-			m.settingsView()
-			return
-		}
-		if route == routeNowPlaying {
-			m.nowPlayingView()
-			return
-		}
-		mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
-			m.contentHeader(route)
-			mygoUI.Show(m.loading, func() {
-				mygoUI.Row().Style(s.Padding(8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
-					mygoUI.Spinner()
-					mygoUI.Text(m.L("Loading")).Style(mutedStyle)
+	mygoUI.Column().Style(fillStyle, s.MinHeight(0), s.Position(s.Relative)).Children(func() {
+		mygoUI.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+			mygoUI.DynamicOn(m.route.Get, func(route string) {
+				if route == routeWelcome {
+					m.welcomeView()
+					return
+				}
+				if route == routeSettings {
+					m.settingsView()
+					return
+				}
+				if route == routeNowPlaying {
+					m.nowPlayingView()
+					return
+				}
+				mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
+					m.contentHeader(route)
+					mygoUI.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+						m.routeContent(route)
+					})
 				})
 			})
-			mygoUI.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-				m.routeContent(route)
-			})
 		})
+		m.globalStatusBar()
 	})
 }
 

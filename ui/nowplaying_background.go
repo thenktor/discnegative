@@ -17,6 +17,7 @@ const nowPlayingBackgroundFade = 225 * time.Millisecond
 
 type nowPlayingBackgroundState struct {
 	image      *mygoUI.Signal[mygoUI.ImageSource]
+	fullImage  *mygoUI.Signal[mygoUI.ImageSource]
 	color      *mygoUI.Signal[s.Color]
 	id         string
 	generation uint64
@@ -25,8 +26,9 @@ type nowPlayingBackgroundState struct {
 
 func newNowPlayingBackgroundState() *nowPlayingBackgroundState {
 	return &nowPlayingBackgroundState{
-		image: mygoUI.NewSignal[mygoUI.ImageSource](nil),
-		color: mygoUI.NewSignal(s.Transparent),
+		image:     mygoUI.NewSignal[mygoUI.ImageSource](nil),
+		fullImage: mygoUI.NewSignal[mygoUI.ImageSource](nil),
+		color:     mygoUI.NewSignal(s.Transparent),
 	}
 }
 
@@ -50,6 +52,7 @@ func (m *Model) updateNowPlayingBackground(force bool) {
 		state.close()
 		state.id = ""
 		state.image.Set(nil)
+		state.fullImage.Set(nil)
 		state.color.Set(s.Transparent)
 	}
 	if m.route == nil || m.route.Peek() != routeNowPlaying || m.nowCoverID == nil {
@@ -68,6 +71,7 @@ func (m *Model) updateNowPlayingBackground(force bool) {
 	state.id = id
 	if id == "" {
 		state.image.Set(nil)
+		state.fullImage.Set(nil)
 		state.color.Set(s.Transparent)
 		return
 	}
@@ -99,9 +103,11 @@ func (m *Model) updateNowPlayingBackground(force bool) {
 			state.cancel = nil
 			if img == nil {
 				state.image.Set(nil)
+				state.fullImage.Set(nil)
 				state.color.Set(s.Transparent)
 				return
 			}
+			state.fullImage.Set(mygoUI.NewBitmap(img))
 			if blurred {
 				state.color.Set(s.Transparent)
 				state.image.Set(mygoUI.NewBitmap(processed))

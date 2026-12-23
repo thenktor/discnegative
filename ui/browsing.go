@@ -150,11 +150,17 @@ func (m *Model) viewModeButtons() {
 	})
 }
 
+func (m *Model) pageSearchField(route string) {
+	m.pageSearchRoute = route
+	mygoUI.TextInput(m.extras.pageQuery).Placeholder(m.L("Search page")).
+		OnChange(func() { m.pageSearchChanged(route) }).OnSubmit(func() { m.loadRoute(route) }).
+		Label(m.L("Search page")).Ref(&m.pageSearchInput).Style(s.Width(220))
+}
+
 func (m *Model) browsingControls(route string) {
 	kind, _, _ := strings.Cut(route, ":")
 	mygoUI.Row().Style(s.Width(s.Fill), s.Padding(4, 16, 8, 16), s.Gap(6), s.Wrap(true), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
-		mygoUI.TextInput(m.extras.pageQuery).Placeholder(m.L("Search page")).
-			OnChange(func() { m.pageSearchChanged(route) }).OnSubmit(func() { m.loadRoute(route) }).Label(m.L("Search page")).Style(s.Width(220))
+		m.pageSearchField(route)
 		switch kind {
 		case routeAlbums, "genre", routeFavorites:
 			if kind == routeAlbums {
@@ -180,7 +186,7 @@ func (m *Model) browsingControls(route string) {
 			})
 			m.viewModeButtons()
 			mygoUI.Show(func() bool { return m.extras.viewMode.Get() == "grid" }, func() {
-				mygoUI.Slider(m.extras.cardSizeSlider, 100, 300).Label(m.L("Card size")).Style(s.Width(120)).OnChange(func() {
+				mygoUI.Slider(m.extras.cardSizeSlider, 150, 350).Label(m.L("Card size")).Style(s.Width(120)).OnChange(func() {
 					size := float32(m.extras.cardSizeSlider.Peek())
 					m.extras.cardSize.Set(size)
 					m.App.Config.GridView.CardSize = size

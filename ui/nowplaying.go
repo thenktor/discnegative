@@ -9,7 +9,23 @@ import (
 	mygoUI "github.com/egoist/mygo/ui"
 	"github.com/thenktor/discnegative/backend/mediaprovider"
 	"github.com/thenktor/discnegative/backend/player"
+	mpvplayer "github.com/thenktor/discnegative/backend/player/mpv"
 )
+
+func nowPlayingInitialTab(initialView string) int {
+	if initialView == "Related" {
+		return 1
+	}
+	// Fyne maps both Lyrics and the legacy Play Queue value to tab zero.
+	return 0
+}
+
+func nowPlayingInitialViewSetting(initialView string) string {
+	if nowPlayingInitialTab(initialView) == 1 {
+		return "Related"
+	}
+	return "Lyrics"
+}
 
 func (m *Model) routeShown(route string) {
 	state := m.pageState(route)
@@ -52,12 +68,7 @@ func (m *Model) routeShown(route string) {
 	if state.loaded {
 		m.detailTab.Set(state.tab)
 	} else {
-		switch m.App.Config.NowPlayingConfig.InitialView {
-		case "Related":
-			m.detailTab.Set(1)
-		default:
-			m.detailTab.Set(0)
-		}
+		m.detailTab.Set(nowPlayingInitialTab(m.App.Config.NowPlayingConfig.InitialView))
 	}
 	m.updateNowPlayingBackground(false)
 	m.updateRelated()
@@ -120,7 +131,6 @@ func (m *Model) nowPlayingView() {
 		m.nowPlayingBackgroundLayers()
 		mygoUI.Column().Style(fillStyle).Children(func() {
 			nowPlayingMainContent(m.nowPlayingCoverCard, m.nowPlayingContentCard)
-			m.nowPlayingStatusBar()
 		})
 	})
 }
@@ -139,27 +149,107 @@ func nowPlayingPercentCell(content func()) {
 	).Children(content)
 }
 
+func formatNowPlayingMediaInfo(info mpvplayer.MediaInfo) string {
+	codec := info.Codec
+	if len(codec) <= 4 && !strings.EqualFold(codec, "opus") {
+		codec = strings.ToUpper(codec)
+	}
+	return fmt.Sprintf("%s %g kHz, %d kbps", codec, float64(info.Samplerate)/1000, info.Bitrate/1000)
+}
+
+func (m *Model) updateMediaInfo() {
+	if m.App == nil || m.App.PlaybackManager == nil || m.mediaInfo == nil {
+		return
+	}
+	current := m.App.PlaybackManager.CurrentPlayer()
+	mpv, ok := current.(*mpvplayer.Player)
+	if !ok {
+		m.mediaInfo.Set("")
+		return
+	}
+	info, err := mpv.GetMediaInfo()
+	if err != nil {
+		m.mediaInfo.Set("")
+		return
+	}
+	m.mediaInfo.Set(formatNowPlayingMediaInfo(info))
+}
+
 func (m *Model) nowPlayingStatusText() string {
-	return fmt.Sprintf("%s · %s / %s", m.playbackStateText(), formatDuration(m.position.Get()), formatDuration(m.duration.Get()))
+	if m.mediaInfo != nil {
+		if info := m.mediaInfo.Get(); info != "" {
+			return info
+		}
+	}
+	return m.playbackStateText()
 }
 
 func (m *Model) nowPlayingLoading() bool {
-	if m.detailTab.Get() == 1 {
-		return m.relatedLoad.Get()
+	if m.detailTab != nil && m.detailTab.Get() == 1 {
+		return m.relatedLoad != nil && m.relatedLoad.Get()
 	}
-	return m.lyricsLoad.Get()
+	return m.lyricsLoad != nil && m.lyricsLoad.Get()
 }
 
-func (m *Model) nowPlayingStatusBar() {
-	mygoUI.Row().Label("now-playing-status").Style(
-		s.Width(s.Fill), s.Height(26), s.Padding(4, 16), s.Align(s.Center),
+func (m *Model) globalStatusText() (left, right string) {
+	status := ""
+	if m.status != nil {
+		status = m.status.Get()
+	}
+	loading := m.loading != nil && m.loading.Get()
+	if m.route != nil && m.route.Peek() == routeNowPlaying {
+		right = status
+		if loading || m.nowPlayingLoading() {
+			right = m.L("Loading") + "…"
+		}
+		return m.nowPlayingStatusText(), right
+	}
+	if loading {
+		return status, m.L("Loading") + "…"
+	}
+	return status, ""
+}
+
+func (m *Model) globalStatusNeeded() bool {
+	if m.status != nil && m.status.Get() != "" {
+		return true
+	}
+	return m.loading != nil && m.loading.Get()
+}
+
+func (m *Model) globalStatusHidden() bool {
+	if m.route != nil && m.route.Peek() == routeNowPlaying {
+		return false
+	}
+	return !m.globalStatusNeeded()
+}
+
+func (m *Model) globalStatusBar() {
+	mygoUI.Row().Label("status-bar").Hidden(m.globalStatusHidden).Style(
+		s.Height(26), s.Padding(4, 16), s.Align(s.Center),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+		s.Dynamic(func() s.Attr {
+			if m.route != nil && m.route.Peek() == routeNowPlaying {
+				return s.Of(s.Position(s.Relative), s.Width(s.Fill))
+			}
+			return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0))
+		}),
 	).Children(func() {
-		mygoUI.Text(m.nowPlayingStatusText).Style(
-			s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.FontSize(fyneTextSize), m.monoStyle(),
+		mygoUI.Text(func() string {
+			left, _ := m.globalStatusText()
+			return left
+		}).Style(
+			s.Grow(1), s.MinWidth(0), s.SingleLine(true),
+			s.FontSize(fyneTextSize), s.TextColor(s.Palette.TextMuted), m.monoStyle(),
 		)
-		mygoUI.Show(m.nowPlayingLoading, func() {
-			mygoUI.Text(m.L("Loading")+"…").Style(s.NoShrink(true), s.FontSize(fyneTextSize), m.monoStyle())
-		})
+		mygoUI.Text(func() string {
+			_, right := m.globalStatusText()
+			return right
+		}).Style(
+			s.NoShrink(true), s.SingleLine(true),
+			s.FontSize(fyneTextSize), s.TextColor(s.Palette.TextMuted), m.monoStyle(),
+		)
 	})
 }
 

@@ -28,7 +28,18 @@ func (m *Model) nowPlayingCoverCard() {
 	card.Children(func() {
 		mygoUI.Dynamic(func() {
 			item := m.nowPlaying.Get()
-			m.coverView(func() string { return m.nowCoverID.Get() }, itemCoverPlaceholder(item),
+			thumbnail := m.dynamicCover(m.nowCoverID)
+			source := thumbnail
+			if m.nowBackground != nil {
+				fullImage := m.nowBackground.fullImage
+				source = func() mygoUI.ImageSource {
+					if img := fullImage.Get(); img != nil {
+						return img
+					}
+					return thumbnail()
+				}
+			}
+			m.coverViewSource(source, itemCoverPlaceholder(item),
 				func() { m.showCover(m.nowCoverID.Peek()) }, nil).
 				Label("now-playing-cover").
 				Style(s.Width(sideLength), s.Height(sideLength), s.AlignSelf(s.Center))

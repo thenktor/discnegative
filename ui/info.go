@@ -48,6 +48,8 @@ func (m *Model) showTrackInfo(track *mediaprovider.Track) {
 	if track.BPM > 0 {
 		add("BPM", fmt.Sprintf("%d", track.BPM))
 	}
+	add("Content type", track.ContentType)
+	add("File type", track.Extension)
 	add("File path", track.FilePath)
 	if track.BitRate > 0 {
 		add("Bit rate", fmt.Sprintf("%d kbps", track.BitRate))
@@ -212,9 +214,43 @@ func (m *Model) showCover(coverID string) {
 	if coverID == "" {
 		return
 	}
+	loader := m.fullCoverLoader
+	if loader == nil && m.App != nil && m.App.ImageManager != nil {
+		loader = m.App.ImageManager.GetFullSizeCoverArtAsync
+	}
+	if loader == nil {
+		return
+	}
+
+	m.coverGeneration++
+	generation := m.coverGeneration
+	if m.coverCancel != nil {
+		m.coverCancel()
+		m.coverCancel = nil
+	}
 	m.extras.infoImage.Set(nil)
 	m.extras.infoCoverID.Set(coverID)
-	m.extras.coverOpen.Set(true)
+	m.extras.coverOpen.Set(false)
+	m.coverCancel = loader(coverID, func(img image.Image, err error) {
+		m.post(func() {
+			if generation != m.coverGeneration || coverID != m.extras.infoCoverID.Peek() {
+				return
+			}
+			m.coverCancel = nil
+			if err != nil {
+				m.extras.infoCoverID.Set("")
+				m.actionDone(m.L("Cover"), err)
+				return
+			}
+			if img == nil {
+				m.extras.infoCoverID.Set("")
+				return
+			}
+			m.extras.infoImage.Set(mygoUI.NewBitmap(img))
+			m.extras.infoCoverID.Set("")
+			m.extras.coverOpen.Set(true)
+		})
+	})
 }
 
 func (m *Model) infoDialogs() {

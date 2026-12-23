@@ -8,6 +8,10 @@ import (
 	"github.com/thenktor/discnegative/backend"
 )
 
+func (m *Model) detailActionDisabled() func() bool {
+	return func() bool { return m.detailTitle.Get() == "" }
+}
+
 func (m *Model) detailActions(route string) {
 	kind, id, _ := strings.Cut(route, ":")
 	if kind == "genre" {
@@ -18,25 +22,39 @@ func (m *Model) detailActions(route string) {
 		if kind == "artist" {
 			mygoUI.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
 				if !m.extras.settingsDisableFavorites.Peek() {
-					dynamicIconButton(m.detailFavoriteIcon, m.L("Favorite"), func() { m.toggleDetailFavorite(kind, id) })
+					dynamicIconButton(m.detailFavoriteIcon, m.L("Favorite"), func() { m.toggleDetailFavorite(kind, id) }).
+						Disabled(m.detailActionDisabled())
 				}
-				iconTextButton(iconPlay, m.L("Play Discography"), func() { m.playArtist(id, false) })
-				iconTextButton(iconShuffle, m.L("Play Artist Radio"), func() { m.playArtistRadio(id) })
-				iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.detailMoreMenu(route, menu) })
+				iconTextButton(iconPlay, m.L("Play Discography"), func() { m.playArtist(id, false) }).
+					Disabled(m.detailActionDisabled())
+				iconTextButton(iconShuffle, m.L("Play Artist Radio"), func() { m.playArtistRadio(id) }).
+					Disabled(m.detailActionDisabled())
+				iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.detailMoreMenu(route, menu) }).
+					Disabled(m.detailActionDisabled())
 			})
 			return
 		}
 		mygoUI.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-			iconTextButton(iconPlay, m.L("Play"), func() { m.playCurrent(false) })
-			iconTextButton(iconShuffle, m.L("Shuffle"), func() { m.playCurrent(true) })
+			iconTextButton(iconPlay, m.L("Play"), func() {
+				if kind == "album" {
+					m.playAlbum(id)
+				} else {
+					m.playCurrent(false)
+				}
+			}).Disabled(m.detailActionDisabled())
+			iconTextButton(iconShuffle, m.L("Shuffle"), func() { m.playCurrent(true) }).
+				Disabled(m.detailActionDisabled())
 			if kind == "playlist" {
-				iconTextButton(iconPlaylist, m.L("Edit"), func() { m.editPlaylistByID(id) })
+				iconTextButton(iconPlaylist, m.L("Edit"), func() { m.editPlaylistByID(id) }).
+					Disabled(m.detailActionDisabled())
 			}
-			iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.detailMoreMenu(route, menu) })
+			iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.detailMoreMenu(route, menu) }).
+				Disabled(m.detailActionDisabled())
 		})
 		if kind == "album" && !m.extras.settingsDisableFavorites.Peek() {
 			mygoUI.Row().Style(s.Gap(6)).Children(func() {
-				dynamicIconButton(m.detailFavoriteIcon, m.L("Favorite"), func() { m.toggleDetailFavorite(kind, id) })
+				dynamicIconButton(m.detailFavoriteIcon, m.L("Favorite"), func() { m.toggleDetailFavorite(kind, id) }).
+					Disabled(m.detailActionDisabled())
 			})
 		}
 	})
