@@ -20,7 +20,7 @@ func TestAlbumViewControlsAlignRight(t *testing.T) {
 			gridButton, gridOK := tt.Find("Grid")
 			listButton, listOK := tt.Find("List")
 			sort, sortOK := tt.Find("Sort")
-			filter, filterOK := tt.Find("Album filters")
+			filter, filterOK := tt.Find("Filter albums")
 			if !controlsOK || !gridOK || !listOK || !sortOK || !filterOK {
 				t.Fatalf("%s mode: missing control geometry: controls=%+v/%v grid=%+v/%v list=%+v/%v sort=%+v/%v filter=%+v/%v", mode, controls, controlsOK, gridButton, gridOK, listButton, listOK, sort, sortOK, filter, filterOK)
 			}

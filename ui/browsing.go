@@ -281,15 +281,13 @@ func (m *Model) albumCardSizeSlider(route string) {
 }
 
 func (m *Model) albumFilterButton() mygoUI.Element {
-	return mygoUI.Button(m.L("Album filters")).Style(s.Dynamic(func() s.Attr {
-		if m.albumFiltersActive() {
-			return s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
-		}
-		return s.Attr{}
-	})).OnClick(func() {
-		m.extras.filterOpen.Set(true)
-		m.ensureGenres()
-	})
+	return compactIconButtonBase(iconFilter, m.L("Filter albums")).
+		Checked(func() bool { return m.albumFiltersActive() }).
+		Style(s.TextColor(s.Palette.Text), s.Checked(s.TextColor(s.Palette.Accent))).
+		OnClick(func() {
+			m.extras.filterOpen.Set(true)
+			m.ensureGenres()
+		})
 }
 
 func (m *Model) albumFiltersActive() bool {

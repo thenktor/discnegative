@@ -231,7 +231,8 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 	m.route.Set(routeFavorites)
 	m.detailTab.Set(0)
 	tt := mygoUI.NewTester(func() { m.browsingControls(routeFavorites) }, 900, 250)
-	if !tt.HasText("Album filters") || tt.HasText("Shuffle") {
+	_, albumFilterOK := tt.Find("Filter albums")
+	if !albumFilterOK || tt.HasText("Shuffle") {
 		t.Fatal("album tab does not have the expected album controls")
 	}
 	if _, ok := tt.Find("Search page"); !ok {
@@ -240,7 +241,8 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 
 	m.detailTab.Set(1)
 	tt.Frame()
-	if tt.HasText("Album filters") || tt.HasText("Shuffle") {
+	_, albumFilterOK = tt.Find("Filter albums")
+	if albumFilterOK || tt.HasText("Shuffle") {
 		t.Fatal("artist tab retains album or shuffle controls")
 	}
 	if _, ok := tt.Find("Search page"); !ok {
@@ -249,7 +251,8 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 
 	m.detailTab.Set(2)
 	tt.Frame()
-	if !tt.HasText("Shuffle") || tt.HasText("Album filters") {
+	_, albumFilterOK = tt.Find("Filter albums")
+	if !tt.HasText("Shuffle") || albumFilterOK {
 		t.Fatal("songs tab does not have the expected track controls")
 	}
 	if _, ok := tt.Find("Search page"); ok {

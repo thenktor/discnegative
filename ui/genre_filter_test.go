@@ -170,37 +170,67 @@ func TestAlbumFilterButtonHighlightFollowsActiveFilters(t *testing.T) {
 	m := newPageStateTestModel()
 	m.route.Set(routeAlbums)
 	m.extras.filterOpen = mygoUI.NewSignal(false)
+	m.genres.Set([]*mediaprovider.Genre{{Name: "Rock"}})
+	theme := mygoUI.LightTheme()
 	tt := mygoUI.NewTester(func() {
-		mygoUI.Current().SetTheme(mygoUI.LightTheme())
-		m.albumFilterButton()
+		mygoUI.Current().SetTheme(theme)
+		mygoUI.Row().Children(func() { m.albumFilterButton() })
 	}, 300, 100)
-	rect, ok := tt.Find("Album filters")
+	button, ok := tt.Find("Filter albums")
 	if !ok {
-		t.Fatal("album filter button is missing")
+		t.Fatal("album filter icon button is missing")
 	}
-	pixel := func() color.RGBA {
-		return tt.Image().RGBAAt(int(rect.X+2), int(rect.Y+rect.H/2))
+	if button.W != 26 || button.H != 26 {
+		t.Fatalf("album filter icon button size = %vx%v, want 26x26", button.W, button.H)
 	}
-	inactive := pixel()
-	m.extras.filterOpen.Set(true)
+	if _, ok := tt.AccessByRole(mygoUI.RoleText, "Filter albums"); ok {
+		t.Fatal("album filter button still renders a visible text label")
+	}
+	requireVisibleIconPixels(t, tt, button)
+
+	countColor := func(want color.RGBA) int {
+		count := 0
+		for y := int(button.Y); y < int(button.Y+button.H+0.999); y++ {
+			for x := int(button.X); x < int(button.X+button.W+0.999); x++ {
+				if tt.Image().RGBAAt(x, y) == want {
+					count++
+				}
+			}
+		}
+		return count
+	}
+	inactive := color.RGBA{R: theme.Text.R, G: theme.Text.G, B: theme.Text.B, A: theme.Text.A}
+	accent := color.RGBA{R: theme.Accent.R, G: theme.Accent.G, B: theme.Accent.B, A: theme.Accent.A}
+	if countColor(inactive) == 0 || countColor(accent) != 0 {
+		t.Fatal("inactive filter icon does not use the foreground color")
+	}
+
+	if err := tt.Click("Filter albums"); err != nil {
+		t.Fatalf("open album filter dialog: %v", err)
+	}
 	tt.Frame()
-	if opened := pixel(); opened != inactive {
-		t.Fatalf("opening the dialog alone changes the button background: %+v -> %+v", inactive, opened)
+	if !m.extras.filterOpen.Peek() {
+		t.Fatal("filter icon button did not open the dialog")
+	}
+	if countColor(accent) != 0 {
+		t.Fatal("opening the dialog alone activates the filter icon")
 	}
 
 	m.extras.filterOpen.Set(false)
 	m.extras.filterGenres.Set([]string{"Rock"})
 	tt.Frame()
-	active := pixel()
-	accent := mygoUI.LightTheme().Accent
-	want := color.RGBA{R: accent.R, G: accent.G, B: accent.B, A: accent.A}
-	if active != want {
-		t.Fatalf("active button background = %+v, want accent %+v (inactive %+v)", active, want, inactive)
+	if countColor(accent) == 0 {
+		t.Fatal("active filter icon is not tinted with the accent color")
 	}
+	background := tt.Image().RGBAAt(int(button.X+2), int(button.Y+button.H/2))
+	if background == accent {
+		t.Fatal("active filter uses an accent background instead of only tinting the icon")
+	}
+
 	m.extras.filterGenres.Set(nil)
 	tt.Frame()
-	if cleared := pixel(); cleared != inactive {
-		t.Fatalf("cleared filters did not restore the inactive background: %+v -> %+v", active, cleared)
+	if countColor(accent) != 0 || countColor(inactive) == 0 {
+		t.Fatal("cleared filters did not restore the inactive icon color")
 	}
 }
 
