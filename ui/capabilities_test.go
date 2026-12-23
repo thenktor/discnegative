@@ -125,6 +125,41 @@ func TestPlayerNowPlayingCardUsesMenuAndLargerCover(t *testing.T) {
 	}
 }
 
+func TestPlayerAlbumYearIsOutsideAlbumLink(t *testing.T) {
+	m := newTrackListTestModel(routeNowPlaying)
+	track := fullTracklistTestTrack()
+	track.Album = "Album"
+	track.AlbumID = "album"
+	track.Year = 2024
+	m.nowPlaying.Set(track)
+	m.extras.settingsShowYears.Set(true)
+	tt := mygoUI.NewTester(m.playerNowPlayingCard, 700, 300)
+
+	albumLink, ok := tt.AccessByRole(mygoUI.RoleLink, "Album")
+	if !ok {
+		t.Fatal("album title link is missing")
+	}
+	if _, ok := tt.AccessByRole(mygoUI.RoleLink, "Album (2024)"); ok {
+		t.Fatal("year is still included in the album link")
+	}
+	year, ok := tt.Find("player-album-year")
+	if !ok {
+		t.Fatal("album year is missing as separate text")
+	}
+	if _, ok := tt.AccessByRole(mygoUI.RoleLink, "(2024)"); ok {
+		t.Fatal("album year is rendered as a link")
+	}
+	if year.X < albumLink.Bounds.X+albumLink.Bounds.W+3 {
+		t.Fatalf("album year is not positioned after the album link: link %+v year %+v", albumLink, year)
+	}
+
+	m.extras.settingsShowYears.Set(false)
+	tt.Frame()
+	if tt.HasText("(2024)") {
+		t.Fatal("album year remains visible when ShowYears is disabled")
+	}
+}
+
 func TestRadioListShowsCurrentAndHomepage(t *testing.T) {
 	m := newTrackListTestModel(routeRadios)
 	station := &mediaprovider.RadioStation{ID: "station", StationName: "Station", HomePageURL: "https://radio.example", Artists: []string{"Artist"}}

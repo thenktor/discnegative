@@ -246,7 +246,7 @@ func (m *Model) queueRow(item queueItem, r mygoUI.ListRow, related bool) {
 			}, func() {
 				iconIndicator(iconPlay, 20).Style(s.TextColor(s.Palette.Accent))
 			}, func() {
-				mygoUI.Text(fmt.Sprintf("%d", item.Index+1)).Style(s.TextAlign(s.Center))
+				mygoUI.Text(fmt.Sprintf("%d", item.Index+1)).Style(s.TextAlign(s.Center), m.monoStyle())
 			})
 		})
 		m.coverView(func() string { return meta.CoverArtID }, itemCoverPlaceholder(item.Item), nil, nil).
@@ -263,7 +263,7 @@ func (m *Model) queueRow(item queueItem, r mygoUI.ListRow, related bool) {
 				m.mediaArtistLinks(item.Item)
 			})
 		})
-		mygoUI.Text(formatTrackDuration(meta.Duration)).Style(s.Width(60))
+		mygoUI.Text(formatTrackDuration(meta.Duration)).Style(s.Width(60), m.monoStyle())
 	})
 }
 

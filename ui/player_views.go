@@ -89,15 +89,14 @@ func (m *Model) playerNowPlayingCard() {
 					return
 				}
 				meta := item.Metadata()
-				label := meta.Album
-				if track, ok := item.(*mediaprovider.Track); ok && track.Year > 0 && m.extras.settingsShowYears.Get() {
-					label = fmt.Sprintf("%s (%d)", label, track.Year)
-				}
-				mygoUI.Row().Style(s.FontSize(fyneTextSize), s.Overflow(s.Clip)).Children(func() {
+				mygoUI.Row().Style(s.FontSize(fyneTextSize), s.Gap(4), s.Overflow(s.Clip)).Children(func() {
 					if meta.AlbumID != "" {
-						m.routeLink(label, "album:"+meta.AlbumID)
-					} else if label != "" {
-						mygoUI.Text(label).Style(s.FontSize(fyneTextSize))
+						m.routeLink(meta.Album, "album:"+meta.AlbumID)
+					} else if meta.Album != "" {
+						mygoUI.Text(meta.Album).Style(s.FontSize(fyneTextSize))
+					}
+					if track, ok := item.(*mediaprovider.Track); ok && track.Year > 0 && m.extras.settingsShowYears.Get() {
+						mygoUI.Text(fmt.Sprintf("(%d)", track.Year)).Style(s.FontSize(fyneTextSize), s.TextColor(s.Palette.TextMuted)).Label("player-album-year")
 					}
 				})
 			})
