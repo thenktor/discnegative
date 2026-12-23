@@ -30,8 +30,12 @@ func newTrackListTestModel(route string) *Model {
 func TestTrackListWidthCompactAndExpanded(t *testing.T) {
 	m := newTrackListTestModel(routeTracks)
 	m.extras.columns.Set([]string{"Artist", "Album"})
-	if got := m.trackListWidth(); got != 582 {
-		t.Fatalf("expanded width = %v, want 582", got)
+	if got := m.trackListWidth(); got != 542 {
+		t.Fatalf("expanded width = %v, want 542", got)
+	}
+	m.route.Set("artist:1")
+	if got := m.trackListWidth(); got != 542 {
+		t.Fatalf("artist expanded width = %v, want 542", got)
 	}
 	m.route.Set("album:1")
 	if got := m.trackListWidth(); got != 670 {
@@ -231,8 +235,30 @@ func TestTrackListHeaderScrollsWithRows(t *testing.T) {
 	}
 }
 
+func TestTrackHeaderSortIconOnlyWhereNeeded(t *testing.T) {
+	for _, test := range []struct {
+		route    string
+		wantSort bool
+	}{
+		{route: routeTracks, wantSort: false},
+		{route: "artist:1", wantSort: false},
+		{route: "album:1", wantSort: true},
+		{route: "playlist:1", wantSort: true},
+		{route: routeFavorites, wantSort: true},
+	} {
+		m := newTrackListTestModel(test.route)
+		m.tracks.Set([]*mediaprovider.Track{fullTracklistTestTrack()})
+		tt := mygoUI.NewTester(func() { m.trackList(m.tracks) }, 1000, 300)
+		_, found := tt.Find("Sort")
+		if found != test.wantSort {
+			t.Errorf("route %q: track-header sort icon present = %v, want %v", test.route, found, test.wantSort)
+		}
+		tt.Close()
+	}
+}
+
 func TestTrackListColumnsAreConfigurable(t *testing.T) {
-	m := newTrackListTestModel(routeTracks)
+	m := newTrackListTestModel("album:1")
 	m.extras.columnsOpen = mygoUI.NewSignal(false)
 	m.extras.columns.Set([]string{"Artist", "Album"})
 	saveCalls := 0

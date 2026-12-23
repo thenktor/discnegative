@@ -111,9 +111,22 @@ func (m *Model) trackTitleMinWidth() float64 {
 	return 300
 }
 
+func (m *Model) trackHeaderSortVisible() bool {
+	if m.route == nil {
+		return true
+	}
+	kind, _, _ := strings.Cut(m.route.Get(), ":")
+	return kind != "artist" && kind != routeTracks
+}
+
 func (m *Model) trackListWidth() float64 {
-	width := 30 + m.trackTitleMinWidth() + 16 + trackHeaderActionWidth // number, title, action and padding
-	cells := 3
+	actionWidth := float64(0)
+	cells := 2 // number and title
+	if m.trackHeaderSortVisible() {
+		actionWidth = trackHeaderActionWidth
+		cells++
+	}
+	width := 30 + m.trackTitleMinWidth() + 16 + actionWidth // number, title, optional action and padding
 	for _, name := range availableColumns {
 		if !m.trackColumnVisible(name) {
 			continue
@@ -142,7 +155,9 @@ func (m *Model) trackListHeader(width *mygoUI.Signal[float64]) mygoUI.Element {
 				mygoUI.Text(m.trackColumnLabel(name)).Style(s.Width(trackColumnWidths[name]), s.SingleLine(true), s.FontWeight(s.Bold))
 			})
 		}
-		iconMenuButton(iconSort, m.L("Sort"), m.trackSortMenu).Style(s.Width(trackHeaderActionWidth), s.NoShrink(true))
+		mygoUI.Show(m.trackHeaderSortVisible, func() {
+			iconMenuButton(iconSort, m.L("Sort"), m.trackSortMenu).Style(s.Width(trackHeaderActionWidth), s.NoShrink(true))
+		})
 	})
 	return header
 }

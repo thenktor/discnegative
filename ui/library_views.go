@@ -158,7 +158,9 @@ func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 							m.trackCell(track, name)
 						})
 					}
-					mygoUI.Box().Style(s.Width(trackHeaderActionWidth), s.NoShrink(true))
+					mygoUI.Show(m.trackHeaderSortVisible, func() {
+						mygoUI.Box().Style(s.Width(trackHeaderActionWidth), s.NoShrink(true))
+					})
 				})
 			})
 		}).EstimatedRowHeight(56).

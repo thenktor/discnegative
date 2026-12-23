@@ -26,18 +26,8 @@ func (m *Model) artistDetailView(route string) {
 
 func (m *Model) artistTabBar(route string) {
 	mygoUI.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(4, 12)).Children(func() {
-		m.tabLink(m.L("Discography"), func() bool { return m.detailTab.Get() == 0 }, func() {
-			m.detailTab.Set(0)
-			m.rememberRouteTab(route)
-		})
-		m.tabLink(m.L("Top Tracks"), func() bool { return m.detailTab.Get() == 1 }, func() {
-			m.detailTab.Set(1)
-			m.rememberRouteTab(route)
-		})
-		m.tabLink(m.L("All Tracks"), func() bool { return m.detailTab.Get() == 2 }, func() {
-			m.detailTab.Set(2)
-			m.rememberRouteTab(route)
-		})
+		mygoUI.Tabs(m.detailTab, m.L("Discography"), m.L("Top Tracks"), m.L("All Tracks")).
+			OnChange(func() { m.rememberRouteTab(route) })
 		mygoUI.Spacer()
 		iconMenuButton(iconSort, m.L("Sort"), m.artistSortMenu)
 	})
