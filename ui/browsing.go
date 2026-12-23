@@ -858,7 +858,7 @@ func (m *Model) filterDialog() {
 						checked := mygoUI.NewSignal(slices.Contains(m.extras.filterGenres.Get(), name))
 						mygoUI.Checkbox(checked, name).OnChange(func() { m.setGenreSelected(name, checked.Peek()) })
 					})
-				}).RowHeight(36).Label(m.L("Genres")).Style(s.Width(s.Fill), s.Height(220))
+				}).RowHeight(36).Label(m.L("Genres")).Style(s.Width(s.Fill), s.Height(220), scrollbarReserveStyle)
 			mygoUI.Row().Style(s.Gap(8)).Children(func() {
 				mygoUI.Button(m.L("Select all")).OnClick(func() { m.setVisibleGenres(true) })
 				mygoUI.Button(m.L("Unselect all")).OnClick(func() { m.setVisibleGenres(false) })
@@ -963,7 +963,7 @@ func (m *Model) quickSearchDialog() {
 				}).RowHeight(52).Select(m.extras.quickSelected).OnActivate(func(result *mediaprovider.SearchResult) {
 				m.openQuickSearchResult(result)
 			}).RowLabel(func(result *mediaprovider.SearchResult) string { return result.Name }).
-				Label(m.L("Search")).Style(s.Width(s.Fill), s.Height(400))
+				Label(m.L("Search")).Style(s.Width(s.Fill), s.Height(400), scrollbarReserveStyle)
 			mygoUI.PrimaryButton(m.L("Close")).OnClick(func() { m.extras.quickOpen.Set(false) })
 		})
 	})

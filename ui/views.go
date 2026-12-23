@@ -22,10 +22,13 @@ const (
 	fyneSuffixSize        = 12
 )
 
+const contentScrollbarReserve = 20 // 14 DIP bar + 2 DIP drag growth + 4 DIP clearance
+
 var (
-	fillStyle  = s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	mutedStyle = s.Of(s.TextColor(s.Palette.TextMuted), s.FontSize(fyneSubTextSize))
-	rowStyle   = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(6, 8))
+	scrollbarReserveStyle = s.PaddingRight(contentScrollbarReserve)
+	fillStyle             = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	mutedStyle            = s.Of(s.TextColor(s.Palette.TextMuted), s.FontSize(fyneSubTextSize))
+	rowStyle              = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(6, 8))
 )
 
 // View builds the native window once. All changing content is bound to the

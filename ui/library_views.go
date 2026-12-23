@@ -43,7 +43,7 @@ func (m *Model) albumGridSized(items *mygoUI.Signal[[]*mediaprovider.Album], siz
 		SelectMany(m.extras.albumSelection).Select(m.selectedAlbum).
 		OnActivate(func(album *mediaprovider.Album) { m.navigate("album:" + album.ID) }).
 		ItemLabel(func(album *mediaprovider.Album) string { return album.Name }).
-		Label(m.L("Albums")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		Label(m.L("Albums")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 	grid.Children(func() { m.emptyCollectionMessage(m.L("No albums found")) })
 	state := m.pageState(m.route.Peek()).scroll
 	grid.TrackScroll(state)
@@ -73,7 +73,7 @@ func (m *Model) albumList(items *mygoUI.Signal[[]*mediaprovider.Album]) {
 		OnActivate(func(album *mediaprovider.Album) { m.navigate("album:" + album.ID) }).
 		RowLabel(func(album *mediaprovider.Album) string { return album.Name }).
 		NearEnd(20).EndReached(func(int) { m.loadMore() }).
-		Label(m.L("Albums")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		Label(m.L("Albums")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 	list.Children(func() { m.emptyCollectionMessage(m.L("No albums found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
@@ -99,7 +99,7 @@ func (m *Model) artistList() {
 		OnActivate(func(artist *mediaprovider.Artist) { m.navigate("artist:" + artist.ID) }).
 		RowLabel(func(artist *mediaprovider.Artist) string { return artist.Name }).
 		NearEnd(20).EndReached(func(int) { m.loadMore() }).
-		Label(m.L("Artists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		Label(m.L("Artists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 	list.Children(func() { m.emptyCollectionMessage(m.L("No artists found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
@@ -121,7 +121,7 @@ func (m *Model) artistGrid() {
 			SelectMany(m.extras.artistSelection).Select(m.selectedArtist).
 			OnActivate(func(artist *mediaprovider.Artist) { m.navigate("artist:" + artist.ID) }).
 			ItemLabel(func(artist *mediaprovider.Artist) string { return artist.Name }).
-			Label(m.L("Artists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+			Label(m.L("Artists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 		grid.Children(func() { m.emptyCollectionMessage(m.L("No artists found")) })
 		state := m.pageState(m.route.Peek()).scroll
 		grid.TrackScroll(state)
@@ -166,13 +166,13 @@ func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 		OnActivate(func(track *mediaprovider.Track) { m.playTracks(filtered(), track.ID) }).
 		RowLabel(func(track *mediaprovider.Track) string { return track.Title }).
 		NearEnd(20).EndReached(func(int) { m.loadMore() }).
-		Label(m.L("Tracks")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		Label(m.L("Tracks")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 	list.RowWidth(m.trackListWidth).ScrollWith(header)
 	mygoUI.AfterFrame(func() {
 		// Rows grow to the viewport when it is wider than their minimum width.
 		// The header must grow by exactly the same amount so that Title/Artist
 		// and every following column stay aligned with their cells.
-		headerWidth.Set(max(m.trackListWidth(), float64(list.LayoutBounds().W)))
+		headerWidth.Set(max(m.trackListWidth(), float64(list.LayoutBounds().W-contentScrollbarReserve)))
 	})
 	withTrackSelection(list)
 	m.extras.trackListElement = list
@@ -210,7 +210,7 @@ func (m *Model) playlistGrid() {
 			SelectMany(m.extras.playlistSelection).Select(m.selectedPlaylist).
 			OnActivate(func(playlist *mediaprovider.Playlist) { m.navigate("playlist:" + playlist.ID) }).
 			ItemLabel(func(playlist *mediaprovider.Playlist) string { return playlist.Name }).
-			Label(m.L("Playlists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+			Label(m.L("Playlists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 		grid.Children(func() { m.emptyCollectionMessage(m.L("No playlists found")) })
 		grid.TrackScroll(m.pageState(m.route.Peek()).scroll)
 	})
@@ -243,7 +243,7 @@ func (m *Model) playlistList() {
 			SelectMany(m.extras.playlistSelection).Select(m.selectedPlaylist).
 			OnActivate(func(playlist *mediaprovider.Playlist) { m.navigate("playlist:" + playlist.ID) }).
 			RowLabel(func(playlist *mediaprovider.Playlist) string { return playlist.Name }).
-			Label(m.L("Playlists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+			Label(m.L("Playlists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 		list.Children(func() { m.emptyCollectionMessage(m.L("No playlists found")) })
 		list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 	})
@@ -269,7 +269,7 @@ func (m *Model) genreList() {
 			}).RowHeight(44).
 			OnActivate(func(genre *mediaprovider.Genre) { m.navigate("genre:" + genre.Name) }).
 			RowLabel(func(genre *mediaprovider.Genre) string { return genre.Name }).
-			Label(m.L("Genres")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+			Label(m.L("Genres")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 		list.Children(func() { m.emptyCollectionMessage(m.L("No genres found")) })
 		list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 	})
@@ -313,7 +313,7 @@ func (m *Model) radioList() {
 		}).RowHeight(72).
 		OnActivate(func(station *mediaprovider.RadioStation) { m.App.PlaybackManager.PlayRadioStation(station) }).
 		RowLabel(func(station *mediaprovider.RadioStation) string { return station.StationName }).
-		Label(m.L("Radio")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		Label(m.L("Radio")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 	list.Children(func() { m.emptyCollectionMessage(m.L("No radio stations available")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
@@ -334,7 +334,7 @@ func (m *Model) searchResultList() {
 		}).RowHeight(56).
 		OnActivate(m.openSearchResult).
 		RowLabel(func(result *mediaprovider.SearchResult) string { return result.Name }).
-		Label(m.L("Search")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		Label(m.L("Search")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 	list.Children(func() { m.emptyCollectionMessage(m.L("No results found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }

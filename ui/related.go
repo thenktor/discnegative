@@ -42,7 +42,7 @@ func (m *Model) relatedList() {
 				m.App.PlaybackManager.PlayFromBeginning()
 			}).
 			RowLabel(func(item queueItem) string { return item.Item.Metadata().Name }).
-			Label(m.L("Related tracks")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+			Label(m.L("Related tracks")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 		withTrackSelection(list)
 		list.Children(func() { mygoUI.Text(m.L("No related tracks found")).Style(s.Padding(20), mutedStyle) })
 		list.TrackScroll(m.extras.relatedScroll)

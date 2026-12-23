@@ -67,8 +67,8 @@ func TestArtistBiographyReservesScrollbarSpace(t *testing.T) {
 		t.Fatal("biography text is missing")
 	}
 	remaining := scroll.X + scroll.W - (text.X + text.W)
-	if remaining < artistBiographyScrollbarReserve {
-		t.Fatalf("biography text reaches into the scrollbar: only %v DIP remain, want %v", remaining, artistBiographyScrollbarReserve)
+	if remaining < contentScrollbarReserve {
+		t.Fatalf("biography text reaches into the scrollbar: only %v DIP remain, want %v", remaining, contentScrollbarReserve)
 	}
 }
 

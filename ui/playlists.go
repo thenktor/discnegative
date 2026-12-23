@@ -360,7 +360,7 @@ func (m *Model) playlistPickerDialog() {
 					})
 				}).RowHeight(44).Select(m.extras.playlistPickerSelected).
 				OnActivate(func(*mediaprovider.Playlist) { m.confirmPlaylistPicker(false) }).
-				Label(m.L("Playlists")).Style(s.Width(s.Fill), s.Height(280))
+				Label(m.L("Playlists")).Style(s.Width(s.Fill), s.Height(280), scrollbarReserveStyle)
 			mygoUI.Checkbox(m.extras.playlistPickerSkip, m.L("Skip duplicates"))
 			mygoUI.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
 				mygoUI.Button(m.L("Cancel")).OnClick(func() { m.extras.playlistPickerOpen.Set(false) })

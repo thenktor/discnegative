@@ -121,8 +121,8 @@ func TestLyricsLinesReserveScrollbarSpace(t *testing.T) {
 		t.Fatal("first lyric line is missing")
 	}
 	remaining := list.X + list.W - (line.Bounds.X + line.Bounds.W)
-	if remaining < lyricsScrollbarReserve {
-		t.Fatalf("lyric text reaches into the scrollbar: only %v DIP remain, want %v (list %+v line %+v)", remaining, lyricsScrollbarReserve, list, line.Bounds)
+	if remaining < contentScrollbarReserve {
+		t.Fatalf("lyric text reaches into the scrollbar: only %v DIP remain, want %v (list %+v line %+v)", remaining, contentScrollbarReserve, list, line.Bounds)
 	}
 }
 

@@ -178,7 +178,7 @@ func TestTrackListHeaderMatchesViewportAndCells(t *testing.T) {
 	if !ok {
 		t.Fatal("track header is missing")
 	}
-	listWidth := m.extras.trackListElement.LayoutBounds().W
+	listWidth := m.extras.trackListElement.LayoutBounds().W - contentScrollbarReserve
 	if diff := header.W - listWidth; diff < -1 || diff > 1 {
 		t.Fatalf("header width = %v, list width = %v", header.W, listWidth)
 	}
@@ -225,7 +225,7 @@ func TestTrackListHeaderScrollsWithRows(t *testing.T) {
 		t.Fatalf("header scrolled %v, rows scrolled %v", headerDelta, rowDelta)
 	}
 	header, _ := tt.Find("track-header")
-	wantWidth := max(m.trackListWidth(), float64(m.extras.trackListElement.LayoutBounds().W))
+	wantWidth := max(m.trackListWidth(), float64(m.extras.trackListElement.LayoutBounds().W-contentScrollbarReserve))
 	if diff := header.W - float32(wantWidth); diff < -1 || diff > 1 {
 		t.Fatalf("header width = %v, want %v", header.W, wantWidth)
 	}

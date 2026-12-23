@@ -231,10 +231,7 @@ func (m *Model) queueItemMenuMode(menu *mygoUI.Menu, item queueItem, allowRemove
 	}
 }
 
-const (
-	queueRowHeight         = 60
-	lyricsScrollbarReserve = 20
-)
+const queueRowHeight = 60
 
 var queueRowStyle = s.Of(rowStyle, s.Padding(4, 8))
 
@@ -281,7 +278,7 @@ func (m *Model) queueList() {
 			Reorder(m.reorderQueue).
 			RowLabel(func(item queueItem) string { return item.Item.Metadata().Name }).
 			Label(m.L("Play Queue")).
-			Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+			Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 		withTrackSelection(list)
 		m.extras.queueListElement = list
 		list.Children(func() { mygoUI.Text(m.L("Play queue is empty")).Style(s.Padding(20), mutedStyle) })
@@ -440,18 +437,16 @@ func (m *Model) lyricsView() {
 			list := mygoUI.List(m.lyricItems(), func(line lyricLineItem) int { return line.Index },
 				func(line lyricLineItem, r mygoUI.ListRow) {
 					r.Element().OnClick(func() { m.seekToLyric(line.Index) })
-					mygoUI.Column().Style(s.Width(s.Fill), s.PaddingRight(lyricsScrollbarReserve)).Children(func() {
-						mygoUI.Text(line.Text).Style(s.Width(s.Fill), s.Padding(6, 12), s.FontSize(fyneSubHeadingSize), m.themeText("InactiveLyric"), s.Dynamic(func() s.Attr {
-							if m.extras.currentLyric.Get() == line.Index {
-								return s.Of(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.Background(s.Palette.SurfacePressed))
-							}
-							return s.Attr{}
-						}))
-					})
+					mygoUI.Text(line.Text).Style(s.Width(s.Fill), s.Padding(6, 12), s.FontSize(fyneSubHeadingSize), m.themeText("InactiveLyric"), s.Dynamic(func() s.Attr {
+						if m.extras.currentLyric.Get() == line.Index {
+							return s.Of(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.Background(s.Palette.SurfacePressed))
+						}
+						return s.Attr{}
+					}))
 				}).EstimatedRowHeight(34).
 				OnActivate(func(line lyricLineItem) { m.seekToLyric(line.Index) }).
 				RowLabel(func(line lyricLineItem) string { return line.Text }).
-				Label(m.L("Lyrics")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+				Label(m.L("Lyrics")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 			m.extras.lyricsListElement = list
 			list.TrackScroll(m.extras.lyricsScroll)
 		})

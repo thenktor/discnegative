@@ -65,7 +65,7 @@ func (m *Model) settingsTabBar() {
 }
 
 func (m *Model) settingsPanel(content func()) {
-	mygoUI.ScrollView().Style(fillStyle).Children(func() {
+	mygoUI.ScrollView().Style(fillStyle, scrollbarReserveStyle).Label("settings-scroll").Children(func() {
 		mygoUI.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 20, 0), s.Gap(14)).Children(content)
 	})
 }

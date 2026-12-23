@@ -117,7 +117,7 @@ func (m *Model) artistAlbumsView() {
 			return
 		}
 		state := m.pageState(m.route.Peek()).scroll
-		mygoUI.ScrollView().Style(fillStyle).TrackScroll(state).Children(func() {
+		mygoUI.ScrollView().Style(fillStyle, scrollbarReserveStyle).TrackScroll(state).Children(func() {
 			mygoUI.Dynamic(m.artistAlbumGroupsContent)
 		})
 	})

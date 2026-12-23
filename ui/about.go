@@ -39,7 +39,7 @@ func (m *Model) aboutMainTab() {
 }
 
 func (m *Model) aboutCreditsTab() {
-	mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480)).Children(func() {
+	mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480), scrollbarReserveStyle).Children(func() {
 		mygoUI.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
 			mygoUI.Text(m.L("Credits")).Style(s.FontSize(20), s.FontWeight(s.Bold))
 			mygoUI.Text("Major frameworks and modules used in this application include:")
@@ -55,7 +55,7 @@ func (m *Model) aboutCreditsTab() {
 }
 
 func (m *Model) licenseTab(text string) {
-	mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480)).Children(func() {
+	mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480), scrollbarReserveStyle).Children(func() {
 		mygoUI.Text(text).Style(s.Width(s.Fill), s.Padding(16), s.FontSize(12)).Selectable()
 	})
 }

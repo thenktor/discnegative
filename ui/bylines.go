@@ -176,8 +176,6 @@ func (m *Model) similarArtistLinks(artists []*mediaprovider.Artist) {
 	}
 }
 
-const artistBiographyScrollbarReserve = 20 // 14 DIP bar + 2 DIP drag growth + 4 DIP clearance
-
 func (m *Model) artistByline(artist *mediaprovider.Artist) {
 	mygoUI.Column().Label("artist-byline").Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		info := m.extras.detailArtistInfo.Get()
@@ -190,8 +188,8 @@ func (m *Model) artistByline(artist *mediaprovider.Artist) {
 
 		// Keep the biography area at the same height while information is
 		// loading, unavailable, or arrives later.
-		mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(100)).Label("artist-biography").Children(func() {
-			mygoUI.Column().Style(s.Width(s.Fill), s.Padding(0, artistBiographyScrollbarReserve, 0, 0)).Children(func() {
+		mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(100), scrollbarReserveStyle).Label("artist-biography").Children(func() {
+			mygoUI.Column().Style(s.Width(s.Fill)).Children(func() {
 				if biography != "" {
 					mygoUI.Text(biography).Style(s.Width(s.Fill)).Selectable().Label("artist-biography-text")
 				} else {

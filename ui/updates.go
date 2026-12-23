@@ -106,7 +106,7 @@ func (m *Model) updateDialogs() {
 		panel.Label("What's new in "+res.AppVersion).Style(s.Width(680), s.MaxWidth(680), s.MaxHeight(760), s.Padding(20))
 		mygoUI.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 			mygoUI.Text("What's new in "+res.AppVersion).Style(s.FontSize(22), s.FontWeight(s.Bold))
-			mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(520)).Children(func() {
+			mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(520), scrollbarReserveStyle).Children(func() {
 				mygoUI.Text(res.Changelog).Style(s.Width(s.Fill), s.FontSize(12)).Selectable()
 			})
 			mygoUI.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {

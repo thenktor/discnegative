@@ -421,11 +421,11 @@ func (m *Model) infoDialog() {
 			mygoUI.Show(func() bool {
 				return m.extras.infoKind.Get() == "track" && m.extras.infoTrack.Get() != nil
 			}, func() {
-				mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480)).Children(func() {
+				mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480), scrollbarReserveStyle).Children(func() {
 					m.trackInfoContent(m.extras.infoTrack.Peek())
 				})
 			}, func() {
-				mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480)).Children(func() {
+				mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480), scrollbarReserveStyle).Children(func() {
 					mygoUI.Text(m.extras.infoBody).Style(s.Width(s.Fill)).Selectable()
 				})
 			})
