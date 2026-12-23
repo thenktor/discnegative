@@ -7,7 +7,7 @@ import (
 	"github.com/thenktor/discnegative/backend/mediaprovider"
 )
 
-func TestPageSearchFieldUsesFilterLabel(t *testing.T) {
+func TestPageSearchFieldUsesSearchPageLabel(t *testing.T) {
 	for _, route := range []string{
 		routeAlbums, routeArtists, routeTracks, routeFavorites,
 		routeGenres, routeRadios, routePlaylists, routeSearch,
@@ -15,31 +15,34 @@ func TestPageSearchFieldUsesFilterLabel(t *testing.T) {
 	} {
 		m := newPageStateTestModel()
 		tt := mygoUI.NewTester(func() { m.pageSearchField(route) }, 500, 100)
-		info, ok := tt.AccessByRole(mygoUI.RoleTextField, "Filter")
+		info, ok := tt.AccessByRole(mygoUI.RoleTextField, "Search page")
 		if !ok {
-			t.Errorf("route %q has no field labeled Filter", route)
+			t.Errorf("route %q has no field labeled Search page", route)
 			continue
 		}
-		if info.Placeholder != "Filter" {
-			t.Errorf("route %q placeholder = %q, want Filter", route, info.Placeholder)
+		if info.Placeholder != "Search page" {
+			t.Errorf("route %q placeholder = %q, want Search page", route, info.Placeholder)
 		}
-		if _, ok := tt.AccessByRole(mygoUI.RoleTextField, "Search page"); ok {
-			t.Errorf("route %q still uses the Search page label", route)
+		if _, ok := tt.AccessByRole(mygoUI.RoleTextField, "Filter"); ok {
+			t.Errorf("route %q still uses the Filter label", route)
 		}
 	}
 }
 
-func TestPageSearchFieldGermanUsesFilter(t *testing.T) {
+func TestPageSearchFieldGermanUsesSearchPage(t *testing.T) {
 	for _, route := range []string{routeAlbums, routeArtists, routeTracks, routeFavorites, "genre:1", "album:1"} {
 		m := newPageStateTestModel()
 		m.tr = newTranslator("de")
 		tt := mygoUI.NewTester(func() { m.pageSearchField(route) }, 500, 100)
-		info, ok := tt.AccessByRole(mygoUI.RoleTextField, "Filter")
-		if !ok || info.Placeholder != "Filter" {
-			t.Errorf("German route %q does not use Filter: info=%+v present=%v", route, info, ok)
+		info, ok := tt.AccessByRole(mygoUI.RoleTextField, "Durchsuche Seite")
+		if !ok || info.Placeholder != "Durchsuche Seite" {
+			t.Errorf("German route %q does not use Durchsuche Seite: info=%+v present=%v", route, info, ok)
 		}
 		if tt.HasText("Suchseite") {
 			t.Errorf("German route %q still shows Suchseite", route)
+		}
+		if _, ok := tt.AccessByRole(mygoUI.RoleTextField, "Filter"); ok {
+			t.Errorf("German route %q still uses the Filter label", route)
 		}
 	}
 }
@@ -67,7 +70,7 @@ func TestDetailFilterDoesNotReloadRoute(t *testing.T) {
 				m.ctx = mygoUI.Current()
 				m.pageSearchField(route)
 			}, 500, 100)
-			tt.Focus("Filter")
+			tt.Focus("Search page")
 			tt.Key(0, mygoUI.KeyEnter)
 			tt.Frame()
 
@@ -101,7 +104,7 @@ func TestFilterFieldClearButtonAndEscape(t *testing.T) {
 		m.ctx = mygoUI.Current()
 		m.pageSearchField("album:1")
 	}, 500, 100)
-	tt.Focus("Filter")
+	tt.Focus("Search page")
 
 	clear, ok := tt.Find("Clear")
 	if !ok {
@@ -119,8 +122,8 @@ func TestFilterFieldClearButtonAndEscape(t *testing.T) {
 	if _, ok := tt.Find("Clear"); ok {
 		t.Fatal("clear button is still visible for an empty filter")
 	}
-	if !tt.Focused("Filter") {
-		t.Fatal("clear button moved focus out of the filter field")
+	if !tt.Focused("Search page") {
+		t.Fatal("clear button moved focus out of the search field")
 	}
 	if got := len(m.filteredTracks(m.tracks)()); got != 2 {
 		t.Fatalf("cleared filter shows %d tracks, want 2", got)
@@ -152,7 +155,7 @@ func TestServerBackedRouteStillLoadsOnSubmit(t *testing.T) {
 			}
 		})
 		tt := mygoUI.NewTester(func() { m.pageSearchField(route) }, 500, 100)
-		tt.Focus("Filter")
+		tt.Focus("Search page")
 		tt.Key(0, mygoUI.KeyEnter)
 		if calls != 1 {
 			t.Fatalf("server-backed route %q load calls = %d, want 1", route, calls)

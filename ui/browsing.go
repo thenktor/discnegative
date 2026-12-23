@@ -183,7 +183,7 @@ func (m *Model) isLocalFilterRoute(route string) bool {
 
 func (m *Model) pageSearchField(route string) {
 	m.pageSearchRoute = route
-	label := m.L("Filter")
+	label := m.L("Search page")
 	mygoUI.SearchField(m.extras.pageQuery).Placeholder(label).
 		OnChange(func() { m.pageSearchChanged(route) }).OnSubmit(func() {
 		if m.isLocalFilterRoute(route) {

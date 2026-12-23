@@ -33,8 +33,8 @@ func TestCmdFFocusesDetailPageSearch(t *testing.T) {
 		m.installAllShortcuts()
 	}, 600, 400)
 	tt.Key(mygoUI.Cmd, mygoUI.KeyF)
-	if !tt.Focused("Filter") {
-		t.Fatal("Cmd+F did not focus the detail page filter field")
+	if !tt.Focused("Search page") {
+		t.Fatal("Cmd+F did not focus the detail page search field")
 	}
 }
 
@@ -55,8 +55,8 @@ func TestCmdFFocusesCurrentPageSearch(t *testing.T) {
 	}, 500, 200)
 
 	tt.Key(mygoUI.Cmd, mygoUI.KeyF)
-	if !tt.Focused("Filter") {
-		t.Fatal("Cmd+F did not focus the current page filter field")
+	if !tt.Focused("Search page") {
+		t.Fatal("Cmd+F did not focus the current page search field")
 	}
 
 	m.route.Set(routeAlbums)

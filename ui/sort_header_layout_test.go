@@ -17,7 +17,7 @@ func TestGenreAndPlaylistSortControlsShareSearchRow(t *testing.T) {
 					m.routeContent(route)
 				})
 			}, 1200, 500)
-			search, searchOK := tt.Find("Filter")
+			search, searchOK := tt.Find("Search page")
 			sort, sortOK := tt.Find("Sort")
 			if !searchOK || !sortOK {
 				t.Fatalf("missing search/sort geometry: search=%+v/%v sort=%+v/%v", search, searchOK, sort, sortOK)

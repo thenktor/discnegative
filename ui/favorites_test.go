@@ -160,10 +160,10 @@ func TestFavoritesArtistsFilterIsLocal(t *testing.T) {
 	}
 
 	tt := mygoUI.NewTester(func() { m.browsingControls(routeFavorites) }, 900, 250)
-	if !tt.HasText("Filter") {
-		t.Fatal("artist tab filter field is missing")
+	if !tt.HasText("Search page") {
+		t.Fatal("artist tab search field is missing")
 	}
-	tt.Focus("Filter")
+	tt.Focus("Search page")
 	tt.Key(0, mygoUI.KeyEnter)
 	tt.Frame()
 	if calls != 0 {
@@ -234,8 +234,8 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 	if !tt.HasText("Album filters") || tt.HasText("Shuffle") {
 		t.Fatal("album tab does not have the expected album controls")
 	}
-	if _, ok := tt.Find("Filter"); !ok {
-		t.Fatal("album tab filter is missing")
+	if _, ok := tt.Find("Search page"); !ok {
+		t.Fatal("album tab search field is missing")
 	}
 
 	m.detailTab.Set(1)
@@ -243,8 +243,8 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 	if tt.HasText("Album filters") || tt.HasText("Shuffle") {
 		t.Fatal("artist tab retains album or shuffle controls")
 	}
-	if _, ok := tt.Find("Filter"); !ok {
-		t.Fatal("artist tab filter is missing")
+	if _, ok := tt.Find("Search page"); !ok {
+		t.Fatal("artist tab search field is missing")
 	}
 
 	m.detailTab.Set(2)
@@ -252,7 +252,7 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 	if !tt.HasText("Shuffle") || tt.HasText("Album filters") {
 		t.Fatal("songs tab does not have the expected track controls")
 	}
-	if _, ok := tt.Find("Filter"); ok {
-		t.Fatal("songs tab unexpectedly shows a filter")
+	if _, ok := tt.Find("Search page"); ok {
+		t.Fatal("songs tab unexpectedly shows a search field")
 	}
 }
