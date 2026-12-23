@@ -83,11 +83,19 @@ func primaryDynamicIconButton(icon func() *mygoUI.SVG, label string, onClick fun
 	})
 }
 
-func iconMenuButton(icon *mygoUI.SVG, label string, build func(*mygoUI.Menu)) mygoUI.Element {
-	return mygoUI.ButtonBase().Label(label).Tooltip(label).Menu(build).
+func compactIconButtonBase(icon *mygoUI.SVG, label string) mygoUI.Element {
+	return mygoUI.ButtonBase().Label(label).Tooltip(label).
 		Style(s.Padding(4), s.Radius(6), s.Hover(s.Background(s.Palette.SurfacePressed))).Children(func() {
 		mygoUI.Icon(icon).Style(s.Width(18), s.Height(18))
 	})
+}
+
+func compactIconButton(icon *mygoUI.SVG, label string, onClick func()) mygoUI.Element {
+	return compactIconButtonBase(icon, label).OnClick(onClick)
+}
+
+func iconMenuButton(icon *mygoUI.SVG, label string, build func(*mygoUI.Menu)) mygoUI.Element {
+	return compactIconButtonBase(icon, label).Menu(build)
 }
 
 func iconTextButton(icon *mygoUI.SVG, label string, onClick func()) mygoUI.Element {

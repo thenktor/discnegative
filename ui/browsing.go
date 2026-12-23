@@ -96,7 +96,7 @@ func (m *Model) saveColumnConfig() {
 }
 
 func (m *Model) columnsButton() mygoUI.Element {
-	return iconButton(iconColumns, m.L("Columns"), func() { m.extras.columnsOpen.Set(true) })
+	return compactIconButton(iconColumns, m.L("Columns"), func() { m.extras.columnsOpen.Set(true) })
 }
 
 func (m *Model) sortMenu(label string, options []string, selected *mygoUI.Signal[string], apply func(string)) {
@@ -161,7 +161,7 @@ func (m *Model) viewModeButtons() {
 				icon = iconList
 				label = m.L("List")
 			}
-			iconButton(icon, label, func() { m.setViewMode(mode) }).
+			compactIconButton(icon, label, func() { m.setViewMode(mode) }).
 				Checked(func() bool { return m.extras.viewMode.Get() == mode }).
 				Style(s.Checked(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)))
 		}
@@ -195,9 +195,11 @@ func (m *Model) pageSearchField(route string) {
 		Label(label).Ref(&m.pageSearchInput).Style(s.Width(220))
 }
 
+const browsingControlsMinHeight = 44
+
 func (m *Model) browsingControls(route string) {
 	kind, _, _ := strings.Cut(route, ":")
-	mygoUI.Row().Style(s.Width(s.Fill), s.Padding(4, 16, 8, 16), s.Gap(6), s.Wrap(true), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
+	mygoUI.Row().Label("browsing-controls").Style(s.Width(s.Fill), s.MinHeight(browsingControlsMinHeight), s.Padding(4, 16, 8, 16), s.Gap(6), s.Wrap(true), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
 		mygoUI.Show(func() bool { return kind != routeFavorites || m.detailTab.Get() != 2 }, func() {
 			m.pageSearchField(route)
 		})

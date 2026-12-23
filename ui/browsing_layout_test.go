@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	mygoUI "github.com/egoist/mygo/ui"
 )
 
@@ -60,6 +61,62 @@ func TestAlbumViewControlsAlignRight(t *testing.T) {
 			tt.Close()
 		}
 	}
+}
+
+func TestFavoritesBrowsingControlsKeepContentPosition(t *testing.T) {
+	m := newPageStateTestModel()
+	m.route.Set(routeFavorites)
+	m.extras.settingsPlayInOrder = mygoUI.NewSignal(false)
+	m.extras.viewMode.Set("grid")
+	tt := mygoUI.NewTester(func() {
+		mygoUI.Column().Style(s.Width(s.Fill)).Children(func() {
+			m.collectionHeader(routeFavorites)
+			mygoUI.Box().Label("page-content").Style(s.Width(s.Fill), s.Height(20)).Children(func() {})
+		})
+	}, 1200, 600)
+
+	var wantHeight, wantContentY float32
+	for tab := 0; tab < 3; tab++ {
+		m.detailTab.Set(tab)
+		tt.Frame()
+		row, rowOK := tt.Find("browsing-controls")
+		content, contentOK := tt.Find("page-content")
+		if !rowOK || !contentOK {
+			t.Fatalf("tab %d: missing row/content geometry: row=%+v/%v content=%+v/%v", tab, row, rowOK, content, contentOK)
+		}
+		if row.H < browsingControlsMinHeight {
+			t.Errorf("tab %d: browsing row height = %v, want at least %v", tab, row.H, browsingControlsMinHeight)
+		}
+		if tab == 0 {
+			wantHeight, wantContentY = row.H, content.Y
+		} else {
+			if difference := row.H - wantHeight; difference < -0.01 || difference > 0.01 {
+				t.Errorf("tab %d: browsing row height changed from %v to %v", tab, wantHeight, row.H)
+			}
+			if difference := content.Y - wantContentY; difference < -0.01 || difference > 0.01 {
+				t.Errorf("tab %d: content moved from Y=%v to Y=%v", tab, wantContentY, content.Y)
+			}
+		}
+
+		names := []string{}
+		switch tab {
+		case 0:
+			names = []string{"Grid", "List", "Sort"}
+		case 2:
+			names = []string{"Sort", "Columns"}
+		}
+		for _, name := range names {
+			button, ok := tt.Find(name)
+			if !ok {
+				t.Errorf("tab %d: %s button is missing", tab, name)
+				continue
+			}
+			if button.W != 26 || button.H != 26 {
+				t.Errorf("tab %d: %s button size = %vx%v, want 26x26", tab, name, button.W, button.H)
+			}
+		}
+	}
+	tt.Close()
 }
 
 func TestBrowsingControlsAlignRightOnOtherRoutes(t *testing.T) {

@@ -25,8 +25,8 @@ func TestViewModeButtonsUseIcons(t *testing.T) {
 		t.Fatalf("view-mode buttons are missing: grid=%+v/%v list=%+v/%v", grid, gridOK, list, listOK)
 	}
 	for _, button := range []mygoUI.AccessInfo{grid, list} {
-		if button.Bounds.W != 32 || button.Bounds.H != 32 {
-			t.Errorf("view-mode icon button %q size = %vx%v, want 32x32", button.Name, button.Bounds.W, button.Bounds.H)
+		if button.Bounds.W != 26 || button.Bounds.H != 26 {
+			t.Errorf("view-mode icon button %q size = %vx%v, want 26x26", button.Name, button.Bounds.W, button.Bounds.H)
 		}
 		if _, ok := tt.AccessByRole(mygoUI.RoleText, button.Name); ok {
 			t.Errorf("view-mode button %q still renders a visible text label", button.Name)

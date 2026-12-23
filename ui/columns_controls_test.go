@@ -16,8 +16,8 @@ func TestColumnsButtonUsesIcon(t *testing.T) {
 	if !ok {
 		t.Fatal("columns button with accessible label is missing")
 	}
-	if button.Bounds.W != 32 || button.Bounds.H != 32 {
-		t.Fatalf("columns icon button size = %vx%v, want 32x32", button.Bounds.W, button.Bounds.H)
+	if button.Bounds.W != 26 || button.Bounds.H != 26 {
+		t.Fatalf("columns icon button size = %vx%v, want 26x26", button.Bounds.W, button.Bounds.H)
 	}
 	if _, ok := tt.AccessByRole(mygoUI.RoleText, "Columns"); ok {
 		t.Fatal("columns button still renders a visible text label")
