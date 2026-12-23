@@ -130,6 +130,47 @@ func TestFavoritesArtistsAndSongsLoadOnDemand(t *testing.T) {
 	}
 }
 
+func TestFavoritesArtistsFilterIsLocal(t *testing.T) {
+	m := newPageStateTestModel()
+	m.route.Set(routeFavorites)
+	m.detailTab.Set(0)
+	if m.isLocalFilterRoute(routeFavorites) {
+		t.Fatal("favorite albums must retain server search")
+	}
+	m.detailTab.Set(2)
+	if m.isLocalFilterRoute(routeFavorites) {
+		t.Fatal("favorite tracks unexpectedly became a local filter route")
+	}
+	m.detailTab.Set(1)
+	m.artists.Set([]*mediaprovider.Artist{{ID: "alpha", Name: "Alpha"}, {ID: "beta", Name: "Beta"}})
+	m.extras.pageQuery.Set("Alpha")
+	calls := 0
+	m.loadRouteFunc = func(string) { calls++ }
+	m.pageSearchChanged(routeFavorites)
+	if m.extras.pageSearchTimer != nil {
+		m.extras.pageSearchTimer.Stop()
+		t.Fatal("local artist filter started a reload timer")
+	}
+	if calls != 0 {
+		t.Fatalf("local artist filter reloaded %d times", calls)
+	}
+	filtered := m.filteredArtists()()
+	if len(filtered) != 1 || filtered[0].Name != "Alpha" {
+		t.Fatalf("filtered artists = %+v, want only Alpha", filtered)
+	}
+
+	tt := mygoUI.NewTester(func() { m.browsingControls(routeFavorites) }, 900, 250)
+	if !tt.HasText("Filter") {
+		t.Fatal("artist tab filter field is missing")
+	}
+	tt.Focus("Filter")
+	tt.Key(0, mygoUI.KeyEnter)
+	tt.Frame()
+	if calls != 0 {
+		t.Fatalf("artist filter submit reloaded %d times", calls)
+	}
+}
+
 func TestFavoritesTabMapping(t *testing.T) {
 	for input, want := range map[string]int{"Albums": 0, "Artists": 1, "Songs": 2, "Tracks": 2, "invalid": 0} {
 		if got := favoritesInitialTab(input); got != want {
@@ -202,8 +243,8 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 	if tt.HasText("Album filters") || tt.HasText("Shuffle") {
 		t.Fatal("artist tab retains album or shuffle controls")
 	}
-	if _, ok := tt.Find("Filter"); ok {
-		t.Fatal("artist tab retains the album filter")
+	if _, ok := tt.Find("Filter"); !ok {
+		t.Fatal("artist tab filter is missing")
 	}
 
 	m.detailTab.Set(2)
@@ -212,6 +253,6 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 		t.Fatal("songs tab does not have the expected track controls")
 	}
 	if _, ok := tt.Find("Filter"); ok {
-		t.Fatal("songs tab retains the album filter")
+		t.Fatal("songs tab unexpectedly shows a filter")
 	}
 }

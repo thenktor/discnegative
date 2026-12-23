@@ -116,7 +116,7 @@ func (m *Model) trackHeaderSortVisible() bool {
 		return true
 	}
 	kind, _, _ := strings.Cut(m.route.Get(), ":")
-	return kind != "artist" && kind != routeTracks
+	return kind != "artist" && kind != routeTracks && kind != routeFavorites
 }
 
 func (m *Model) trackListWidth() float64 {

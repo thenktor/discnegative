@@ -197,7 +197,7 @@ func TestPlaylistGridHasHoverPlay(t *testing.T) {
 	}
 }
 
-func TestPlaylistListShowsOwnerAndSort(t *testing.T) {
+func TestPlaylistListShowsOwner(t *testing.T) {
 	m := newPlaylistViewTestModel()
 	m.route.Set(routePlaylists)
 	m.playlists.Set([]*mediaprovider.Playlist{{ID: "playlist", Name: "Playlist", Description: "Description", Owner: "alice", TrackCount: 2}})
@@ -207,8 +207,8 @@ func TestPlaylistListShowsOwnerAndSort(t *testing.T) {
 			t.Errorf("playlist list is missing %q", label)
 		}
 	}
-	if _, ok := tt.Find("Sort"); !ok {
-		t.Fatal("playlist list has no sort menu")
+	if _, ok := tt.Find("Sort"); ok {
+		t.Fatal("playlist list header retained its old sort icon")
 	}
 }
 

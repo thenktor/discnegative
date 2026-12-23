@@ -208,14 +208,9 @@ func (m *Model) routeContent(route string) {
 		mygoUI.Column().Style(fillStyle).Children(func() {
 			mygoUI.Segmented(m.detailTab, m.L("Albums"), m.L("Artists"), m.L("Tracks")).FillEqually().OnChange(func() { m.favoritesTabChanged(route) })
 			mygoUI.TabPanels(m.detailTab,
-				func() { m.albumsPage() },
-				func() {
-					mygoUI.Column().Style(fillStyle).Children(func() {
-						m.mediaSelectionBar("artist")
-						m.artistGrid()
-					})
-				},
-				func() { m.tracksPage() },
+				m.favoritesAlbumsPanel,
+				m.favoritesArtistsPanel,
+				m.favoritesTracksPanel,
 			).Style(s.Grow(1), s.MinHeight(0))
 		})
 	case routeGenres:

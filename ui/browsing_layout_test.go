@@ -7,50 +7,58 @@ import (
 )
 
 func TestAlbumViewControlsAlignRight(t *testing.T) {
-	for _, mode := range []string{"grid", "list"} {
-		m := newPageStateTestModel()
-		m.route.Set(routeAlbums)
-		m.extras.settingsPlayInOrder = mygoUI.NewSignal(false)
-		m.extras.viewMode.Set(mode)
-		tt := mygoUI.NewTester(func() { m.browsingControls(routeAlbums) }, 1200, 160)
-		controls, ok := tt.Find("view-mode-buttons")
-		if !ok {
-			t.Fatalf("%s mode: view-mode controls are missing", mode)
-		}
-		rightEdge := float32(1200 - 16)
-		if mode == "list" {
-			if difference := controls.X + controls.W - rightEdge; difference < -1 || difference > 1 {
-				t.Errorf("list mode: view controls right edge = %v, want %v (controls %+v)", controls.X+controls.W, rightEdge, controls)
+	for _, route := range []string{routeAlbums, routeFavorites, "genre:1"} {
+		for _, mode := range []string{"grid", "list"} {
+			m := newPageStateTestModel()
+			m.route.Set(route)
+			m.detailTab.Set(0)
+			m.extras.settingsPlayInOrder = mygoUI.NewSignal(false)
+			m.extras.viewMode.Set(mode)
+			tt := mygoUI.NewTester(func() { m.browsingControls(routeAlbums) }, 1200, 160)
+			controls, controlsOK := tt.Find("view-mode-buttons")
+			gridButton, gridOK := tt.Find("Grid")
+			listButton, listOK := tt.Find("List")
+			sort, sortOK := tt.Find("Sort")
+			filter, filterOK := tt.Find("Album filters")
+			if !controlsOK || !gridOK || !listOK || !sortOK || !filterOK {
+				t.Fatalf("%s mode: missing control geometry: controls=%+v/%v grid=%+v/%v list=%+v/%v sort=%+v/%v filter=%+v/%v", mode, controls, controlsOK, gridButton, gridOK, listButton, listOK, sort, sortOK, filter, filterOK)
 			}
-		}
-		filter, filterOK := tt.Find("Album filters")
-		sort, sortOK := tt.Find("Sort")
-		if !filterOK || !sortOK {
-			t.Fatalf("%s mode: missing filter/sort geometry: filter %+v/%v sort %+v/%v", mode, filter, filterOK, sort, sortOK)
-		}
-		if sort.X < filter.X+filter.W {
-			t.Errorf("%s mode: sort did not move right of the album filter: filter %+v sort %+v", mode, filter, sort)
-		}
-		if gap := sort.X - (filter.X + filter.W); gap <= 6 {
-			t.Errorf("%s mode: no flexible space between album filter and right group: gap %v", mode, gap)
-		}
-		if gap := controls.X - (sort.X + sort.W); gap < 5 || gap > 7 {
-			t.Errorf("%s mode: sort and view controls are not adjacent in the right group: gap %v", mode, gap)
-		}
 
-		if mode == "grid" {
-			slider, sliderOK := tt.Find("Card size")
-			if !sliderOK {
-				t.Fatal("grid mode: card-size slider is missing")
+			rightEdge := float32(1200 - 16)
+			if difference := sort.X + sort.W - rightEdge; difference < -1 || difference > 1 {
+				t.Errorf("%s mode: sort right edge = %v, want %v", mode, sort.X+sort.W, rightEdge)
 			}
-			if difference := slider.X + slider.W - rightEdge; difference < -1 || difference > 1 {
-				t.Errorf("grid mode: card-size right edge = %v, want %v (slider %+v)", slider.X+slider.W, rightEdge, slider)
+			if difference := gridButton.X - controls.X; difference < -1 || difference > 1 {
+				t.Errorf("%s mode: Grid is not the first view button: controls %+v grid %+v", mode, controls, gridButton)
 			}
-			if slider.X < controls.X+controls.W {
-				t.Errorf("grid mode: card-size slider does not follow the view controls: controls %+v slider %+v", controls, slider)
+			if difference := listButton.X - (gridButton.X + gridButton.W) - 2; difference < -1 || difference > 1 {
+				t.Errorf("%s mode: Grid/List order or gap is wrong: grid %+v list %+v", mode, gridButton, listButton)
 			}
+			if difference := controls.X + controls.W - (listButton.X + listButton.W); difference < -1 || difference > 1 {
+				t.Errorf("%s mode: List is not the last view button: controls %+v list %+v", mode, controls, listButton)
+			}
+			if gap := sort.X - (controls.X + controls.W); gap < 5 || gap > 7 {
+				t.Errorf("%s mode: Sort does not follow Grid/List: gap %v", mode, gap)
+			}
+
+			firstRight := controls
+			if mode == "grid" {
+				slider, sliderOK := tt.Find("Card size")
+				if !sliderOK || slider.W <= 0 {
+					t.Fatal("grid mode: card-size slider is missing")
+				}
+				firstRight = slider
+				if gap := controls.X - (slider.X + slider.W); gap < 5 || gap > 7 {
+					t.Errorf("grid mode: slider does not precede Grid/List: gap %v", gap)
+				}
+			} else if slider, ok := tt.Find("Card size"); ok && slider.W > 0 {
+				t.Errorf("list mode: optional slider is visible: %+v", slider)
+			}
+			if gap := firstRight.X - (filter.X + filter.W); gap <= 6 {
+				t.Errorf("%s mode: no flexible space before the right group: gap %v", mode, gap)
+			}
+			tt.Close()
 		}
-		tt.Close()
 	}
 }
 
@@ -65,11 +73,11 @@ func TestBrowsingControlsAlignRightOnOtherRoutes(t *testing.T) {
 		{name: "tracks", route: routeTracks, last: "Columns"},
 		{name: "album detail", route: "album:1", last: "Columns"},
 		{name: "playlist detail", route: "playlist:1", last: "Columns"},
-		{name: "playlists", route: routePlaylists, last: "view-mode-buttons"},
-		{name: "artist detail", route: "artist:1", last: "view-mode-buttons"},
+		{name: "playlists", route: routePlaylists, last: "Sort"},
+		{name: "artist detail", route: "artist:1", last: "Columns"},
 		{name: "favorite tracks", route: routeFavorites, last: "Columns", tab: 2},
-		{name: "favorite albums", route: routeFavorites, last: "view-mode-buttons", tab: 0},
-		{name: "genre detail", route: "genre:1", last: "view-mode-buttons"},
+		{name: "favorite albums", route: routeFavorites, last: "Sort", tab: 0},
+		{name: "genre detail", route: "genre:1", last: "Sort"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			m := newPageStateTestModel()

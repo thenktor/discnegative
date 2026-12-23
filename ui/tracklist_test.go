@@ -37,6 +37,10 @@ func TestTrackListWidthCompactAndExpanded(t *testing.T) {
 	if got := m.trackListWidth(); got != 542 {
 		t.Fatalf("artist expanded width = %v, want 542", got)
 	}
+	m.route.Set(routeFavorites)
+	if got := m.trackListWidth(); got != 542 {
+		t.Fatalf("favorites expanded width = %v, want 542", got)
+	}
 	m.route.Set("album:1")
 	if got := m.trackListWidth(); got != 670 {
 		t.Fatalf("compact width = %v, want 670", got)
@@ -244,7 +248,7 @@ func TestTrackHeaderSortIconOnlyWhereNeeded(t *testing.T) {
 		{route: "artist:1", wantSort: false},
 		{route: "album:1", wantSort: true},
 		{route: "playlist:1", wantSort: true},
-		{route: routeFavorites, wantSort: true},
+		{route: routeFavorites, wantSort: false},
 	} {
 		m := newTrackListTestModel(test.route)
 		m.tracks.Set([]*mediaprovider.Track{fullTracklistTestTrack()})

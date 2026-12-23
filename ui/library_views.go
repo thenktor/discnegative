@@ -226,7 +226,6 @@ func (m *Model) playlistList() {
 			mygoUI.Text(m.L("Description")).Style(s.Grow(1), s.FontWeight(s.Bold))
 			mygoUI.Text(m.L("Owner")).Style(s.Width(140), s.FontWeight(s.Bold))
 			mygoUI.Text(m.L("Track count")).Style(s.Width(140), s.TextAlign(s.End), s.FontWeight(s.Bold))
-			iconMenuButton(iconSort, m.L("Sort"), m.playlistSortMenu)
 		})
 		list := mygoUI.List(m.filteredPlaylists(), func(playlist *mediaprovider.Playlist) string { return playlist.ID },
 			func(playlist *mediaprovider.Playlist, r mygoUI.ListRow) {
@@ -257,7 +256,6 @@ func (m *Model) genreList() {
 			mygoUI.Text(m.L("Name")).Style(s.Grow(1), s.FontWeight(s.Bold))
 			mygoUI.Text(m.L("Album count")).Style(s.Width(110), s.TextAlign(s.End), s.FontWeight(s.Bold))
 			mygoUI.Text(m.L("Track count")).Style(s.Width(110), s.TextAlign(s.End), s.FontWeight(s.Bold))
-			iconMenuButton(iconSort, m.L("Sort"), m.genreSortMenu)
 		})
 		list := mygoUI.List(m.filteredGenres(), func(genre *mediaprovider.Genre) string { return genre.Name },
 			func(genre *mediaprovider.Genre, r mygoUI.ListRow) {

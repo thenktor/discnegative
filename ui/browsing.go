@@ -155,22 +155,24 @@ func (m *Model) viewModeButtons() {
 	mygoUI.Row().Label("view-mode-buttons").Style(s.Gap(2)).Children(func() {
 		for _, mode := range []string{"grid", "list"} {
 			mode := mode
+			icon := iconGrid
 			label := m.L("Grid")
 			if mode == "list" {
+				icon = iconList
 				label = m.L("List")
 			}
-			mygoUI.Button(label).Style(s.Dynamic(func() s.Attr {
-				if m.extras.viewMode.Get() == mode {
-					return s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
-				}
-				return s.Attr{}
-			})).OnClick(func() { m.setViewMode(mode) })
+			iconButton(icon, label, func() { m.setViewMode(mode) }).
+				Checked(func() bool { return m.extras.viewMode.Get() == mode }).
+				Style(s.Checked(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)))
 		}
 	})
 }
 
-func isLocalFilterRoute(route string) bool {
+func (m *Model) isLocalFilterRoute(route string) bool {
 	kind, _, _ := strings.Cut(route, ":")
+	if kind == routeFavorites {
+		return m.detailTab != nil && m.detailTab.Peek() == 1
+	}
 	switch kind {
 	case routeGenres, routeRadios, routePlaylists, routeSearch, "album", "artist", "playlist":
 		return true
@@ -184,7 +186,7 @@ func (m *Model) pageSearchField(route string) {
 	label := m.L("Filter")
 	mygoUI.SearchField(m.extras.pageQuery).Placeholder(label).
 		OnChange(func() { m.pageSearchChanged(route) }).OnSubmit(func() {
-		if isLocalFilterRoute(route) {
+		if m.isLocalFilterRoute(route) {
 			m.savePageState(route)
 			return
 		}
@@ -196,7 +198,7 @@ func (m *Model) pageSearchField(route string) {
 func (m *Model) browsingControls(route string) {
 	kind, _, _ := strings.Cut(route, ":")
 	mygoUI.Row().Style(s.Width(s.Fill), s.Padding(4, 16, 8, 16), s.Gap(6), s.Wrap(true), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
-		mygoUI.Show(func() bool { return kind != routeFavorites || m.detailTab.Get() == 0 }, func() {
+		mygoUI.Show(func() bool { return kind != routeFavorites || m.detailTab.Get() != 2 }, func() {
 			m.pageSearchField(route)
 		})
 		switch kind {
@@ -239,15 +241,19 @@ func (m *Model) browsingControls(route string) {
 			mygoUI.Spacer()
 			m.sortMenu(m.L("Sort"), trackSortOptions, m.extras.trackSort, m.setTrackSort)
 			m.columnsButton()
+		case routeGenres:
+			mygoUI.Spacer()
+			m.sortMenu(m.L("Sort"), genreSortOptions, m.extras.genreSort, m.setGenreSort)
 		case routePlaylists:
 			mygoUI.Spacer()
 			m.viewModeButtons()
+			m.sortMenu(m.L("Sort"), playlistSortOptions, m.extras.playlistSort, m.setPlaylistSort)
 		case "artist":
 			mygoUI.Spacer()
+			m.viewModeButtons()
 			m.sortMenu(m.L("Discography"), []string{"Year (ascending)", "Year (descending)", "Name (A-Z)"}, m.extras.discographySort, m.setDiscographySort)
 			m.sortMenu(m.L("Sort tracks"), trackSortOptions, m.extras.trackSort, m.setTrackSort)
 			m.columnsButton()
-			m.viewModeButtons()
 		}
 	})
 }
@@ -255,8 +261,12 @@ func (m *Model) browsingControls(route string) {
 func (m *Model) albumViewControls(route string) {
 	m.albumFilterButton()
 	mygoUI.Spacer()
-	m.sortMenu(m.L("Sort"), m.albumSortOrders(), m.extras.albumSort, m.setAlbumSort)
+	m.albumCardSizeSlider(route)
 	m.viewModeButtons()
+	m.sortMenu(m.L("Sort"), m.albumSortOrders(), m.extras.albumSort, m.setAlbumSort)
+}
+
+func (m *Model) albumCardSizeSlider(route string) {
 	mygoUI.Show(func() bool { return m.extras.viewMode.Get() == "grid" }, func() {
 		mygoUI.Slider(m.extras.cardSizeSlider, 150, 350).Label(m.L("Card size")).Style(s.Width(120)).OnChange(func() {
 			size := float32(m.extras.cardSizeSlider.Peek())
@@ -345,7 +355,7 @@ func (m *Model) pageSearchChanged(route string) {
 		}
 		state.searchBase = base
 	}
-	if isLocalFilterRoute(route) {
+	if m.isLocalFilterRoute(route) {
 		// These pages filter their complete local result set. Avoid a server
 		// round trip on every keystroke while retaining the search snapshot.
 		m.savePageState(route)
@@ -609,17 +619,6 @@ func (m *Model) setPlaylistSort(order string) {
 	m.rememberPageControls(m.route.Peek())
 }
 
-func (m *Model) playlistSortMenu(menu *mygoUI.Menu) {
-	for _, order := range playlistSortOptions {
-		order := order
-		name := order
-		if name == "" {
-			name = m.L("Default")
-		}
-		menu.Item(name).Radio(m.extras.playlistSort.Peek() == order).OnClick(func() { m.setPlaylistSort(order) })
-	}
-}
-
 func lessPlaylist(a, b *mediaprovider.Playlist, order string) bool {
 	switch order {
 	case "Name (A-Z)":
@@ -652,17 +651,6 @@ var genreSortOptions = []string{
 func (m *Model) setGenreSort(order string) {
 	m.extras.genreSort.Set(order)
 	m.rememberPageControls(m.route.Peek())
-}
-
-func (m *Model) genreSortMenu(menu *mygoUI.Menu) {
-	for _, order := range genreSortOptions {
-		order := order
-		name := order
-		if name == "" {
-			name = m.L("Default")
-		}
-		menu.Item(name).Radio(m.extras.genreSort.Peek() == order).OnClick(func() { m.setGenreSort(order) })
-	}
 }
 
 func lessGenre(a, b *mediaprovider.Genre, order string) bool {
