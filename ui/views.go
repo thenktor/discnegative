@@ -67,29 +67,38 @@ func (m *Model) installShortcuts() {
 }
 
 func (m *Model) toolbar() {
-	mygoUI.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(6), s.Wrap(true), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
-		iconButton(iconHome, m.L("Home"), func() { m.navigate(m.startupRoute()) })
-		iconButton(iconBack, m.L("Back"), m.back).
-			Disabled(func() bool { return !m.canBack.Get() })
-		iconButton(iconForward, m.L("Forward"), m.forward).
-			Disabled(func() bool { return !m.canForward.Get() })
-		iconButton(iconRefresh, m.L("Refresh"), m.refresh)
-		m.toolbarNavButton(iconHeadphones, m.L("Now Playing"), routeNowPlaying)
-		m.toolbarNavButton(iconHeartFilled, m.L("Favorites"), routeFavorites)
-		m.toolbarNavButton(iconDisc, m.L("Albums"), routeAlbums)
-		m.toolbarNavButton(iconPeople, m.L("Artists"), routeArtists)
-		m.toolbarNavButton(iconGenre, m.L("Genres"), routeGenres)
-		m.toolbarNavButton(iconPlaylist, m.L("Playlists"), routePlaylists)
-		m.toolbarNavButton(iconMusicNotes, m.L("Tracks"), routeTracks)
-		mygoUI.Show(func() bool { return m.connected.Get() && m.radioSupported() }, func() {
-			m.toolbarNavButton(iconBroadcast, m.L("Radio"), routeRadios)
+	mygoUI.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(6), s.Wrap(true), s.Align(s.Center), s.Background(s.Palette.Surface)).
+		Label("toolbar").Children(func() {
+		mygoUI.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).
+			Label("toolbar-left").Children(func() {
+			iconButton(iconHome, m.L("Home"), func() { m.navigate(m.startupRoute()) })
+			iconButton(iconBack, m.L("Back"), m.back).
+				Disabled(func() bool { return !m.canBack.Get() })
+			iconButton(iconForward, m.L("Forward"), m.forward).
+				Disabled(func() bool { return !m.canForward.Get() })
+			iconButton(iconRefresh, m.L("Refresh"), m.refresh)
 		})
-		mygoUI.Spacer()
-		mygoUI.TextInput(m.query).Placeholder(m.L("Search Everywhere")).
-			OnSubmit(m.submitSearch).Label(m.L("Search")).Ref(&m.searchInput).Style(s.Width(160))
-		iconButton(iconSearch, m.L("Search Everywhere"), m.openQuickSearch)
-		iconButton(iconSidebar, m.L("Toggle sidebar"), m.toggleQueueSidebar)
-		m.preferencesMenuButton()
+		mygoUI.Row().Style(s.NoShrink(true), s.Gap(6), s.Align(s.Center)).
+			Label("toolbar-center").Children(func() {
+			m.toolbarNavButton(iconHeadphones, m.L("Now Playing"), routeNowPlaying)
+			m.toolbarNavButton(iconHeartFilled, m.L("Favorites"), routeFavorites)
+			m.toolbarNavButton(iconDisc, m.L("Albums"), routeAlbums)
+			m.toolbarNavButton(iconPeople, m.L("Artists"), routeArtists)
+			m.toolbarNavButton(iconGenre, m.L("Genres"), routeGenres)
+			m.toolbarNavButton(iconPlaylist, m.L("Playlists"), routePlaylists)
+			m.toolbarNavButton(iconMusicNotes, m.L("Tracks"), routeTracks)
+			mygoUI.Show(func() bool { return m.connected.Get() && m.radioSupported() }, func() {
+				m.toolbarNavButton(iconBroadcast, m.L("Radio"), routeRadios)
+			})
+		})
+		mygoUI.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.End), s.Gap(6), s.Align(s.Center)).
+			Label("toolbar-right").Children(func() {
+			mygoUI.TextInput(m.query).Placeholder(m.L("Search Everywhere")).
+				OnSubmit(m.submitSearch).Label(m.L("Search")).Ref(&m.searchInput).Style(s.Width(160))
+			iconButton(iconSearch, m.L("Search Everywhere"), m.openQuickSearch)
+			iconButton(iconSidebar, m.L("Toggle sidebar"), m.toggleQueueSidebar)
+			m.preferencesMenuButton()
+		})
 	})
 }
 

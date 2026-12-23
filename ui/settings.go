@@ -32,9 +32,17 @@ func settingsTabName(index int) string {
 	return settingsTabNames[0]
 }
 
+const (
+	settingsContentMinWidth = 600
+	settingsContentMaxWidth = 760
+)
+
 func (m *Model) settingsView() {
-	mygoUI.Column().Style(fillStyle, s.Grow(1), s.MinHeight(0)).Children(func() {
-		mygoUI.Column().Style(fillStyle, s.MaxWidth(760), s.Padding(20), s.Gap(14)).Children(func() {
+	mygoUI.Column().Style(fillStyle, s.Grow(1), s.MinHeight(0), s.Align(s.Center)).Children(func() {
+		mygoUI.Column().Style(fillStyle,
+			s.MinWidth(settingsContentMinWidth), s.MaxWidth(settingsContentMaxWidth),
+			s.AlignSelf(s.Center), s.Padding(20), s.Gap(14),
+		).Label("settings-content").Children(func() {
 			mygoUI.Text(m.L("Settings")).Style(s.FontSize(26), s.FontWeight(s.Bold))
 			m.settingsTabBar()
 			mygoUI.TabPanels(m.extras.settingsTab,

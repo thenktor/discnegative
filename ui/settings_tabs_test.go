@@ -150,6 +150,32 @@ func TestSettingsViewSwitchesBetweenFourPanels(t *testing.T) {
 	}
 }
 
+func TestSettingsViewCentersContentAndEnforcesMinimumWidth(t *testing.T) {
+	for _, test := range []struct {
+		width     float32
+		wantWidth float32
+		wantX     float32
+	}{
+		{width: 500, wantWidth: 600, wantX: -50},
+		{width: 640, wantWidth: 640, wantX: 0},
+		{width: 900, wantWidth: 760, wantX: 70},
+		{width: 1200, wantWidth: 760, wantX: 220},
+	} {
+		m := newSettingsTabsTestModel()
+		tt := mygoUI.NewTester(m.settingsView, test.width, 700)
+		content, ok := tt.Find("settings-content")
+		if !ok {
+			t.Fatalf("settings content is missing at width %v", test.width)
+		}
+		if diff := content.W - test.wantWidth; diff < -1 || diff > 1 {
+			t.Errorf("settings width at %v = %v, want %v", test.width, content.W, test.wantWidth)
+		}
+		if diff := content.X - test.wantX; diff < -1 || diff > 1 {
+			t.Errorf("settings x at %v = %v, want %v (content %+v)", test.width, content.X, test.wantX, content)
+		}
+	}
+}
+
 func TestNowPlayingInitialViewSetting(t *testing.T) {
 	for input, want := range map[string]string{
 		"Play Queue": "Lyrics",
