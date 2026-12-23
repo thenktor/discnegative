@@ -103,6 +103,29 @@ func TestLyricsLoadingStateGermanTranslation(t *testing.T) {
 	}
 }
 
+func TestLyricsLinesReserveScrollbarSpace(t *testing.T) {
+	m := newRightPanelTestModel(t)
+	m.rightTab.Set("lyrics")
+	tt := mygoUI.NewTester(m.lyricsView, 300, 400)
+	m.lyrics.Set(&mediaprovider.Lyrics{Synced: true, Lines: []mediaprovider.LyricLine{
+		{Text: "First line", Start: 0},
+		{Text: "Second line", Start: 2},
+	}})
+	tt.Frame()
+	if m.extras.lyricsListElement == nil {
+		t.Fatal("lyrics list element was not created")
+	}
+	list := m.extras.lyricsListElement.Bounds()
+	line, ok := tt.AccessByRole(mygoUI.RoleText, "First line")
+	if !ok {
+		t.Fatal("first lyric line is missing")
+	}
+	remaining := list.X + list.W - (line.Bounds.X + line.Bounds.W)
+	if remaining < lyricsScrollbarReserve {
+		t.Fatalf("lyric text reaches into the scrollbar: only %v DIP remain, want %v (list %+v line %+v)", remaining, lyricsScrollbarReserve, list, line.Bounds)
+	}
+}
+
 func TestLyricsLinesReplaceEmptyState(t *testing.T) {
 	m := newRightPanelTestModel(t)
 	m.rightTab.Set("lyrics")

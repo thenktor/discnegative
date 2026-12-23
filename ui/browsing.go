@@ -148,7 +148,7 @@ func (m *Model) setViewMode(mode string) {
 }
 
 func (m *Model) viewModeButtons() {
-	mygoUI.Row().Style(s.Gap(2)).Children(func() {
+	mygoUI.Row().Label("view-mode-buttons").Style(s.Gap(2)).Children(func() {
 		for _, mode := range []string{"grid", "list"} {
 			mode := mode
 			label := m.L("Grid")
@@ -177,10 +177,7 @@ func isLocalFilterRoute(route string) bool {
 
 func (m *Model) pageSearchField(route string) {
 	m.pageSearchRoute = route
-	label := m.L("Search page")
-	if isLocalFilterRoute(route) {
-		label = m.L("Filter")
-	}
+	label := m.L("Filter")
 	mygoUI.SearchField(m.extras.pageQuery).Placeholder(label).
 		OnChange(func() { m.pageSearchChanged(route) }).OnSubmit(func() {
 		if isLocalFilterRoute(route) {
@@ -221,11 +218,13 @@ func (m *Model) browsingControls(route string) {
 				case 2:
 					mygoUI.PrimaryButton(m.L("Play")).OnClick(func() { m.playVisibleTracks(false) })
 					mygoUI.Button(m.L("Shuffle")).OnClick(func() { m.playVisibleTracks(true) })
+					mygoUI.Spacer()
 					m.sortMenu(m.L("Sort"), trackSortOptions, m.extras.trackSort, m.setTrackSort)
 					mygoUI.Button(m.L("Columns")).OnClick(func() { m.extras.columnsOpen.Set(true) })
 				}
 			})
 		case routeArtists:
+			mygoUI.Spacer()
 			m.sortMenu(m.L("Sort"), m.artistSortOrders(), m.extras.artistSort, m.setArtistSort)
 		case routeTracks, "album", "playlist":
 			if kind == routeTracks {
@@ -233,11 +232,14 @@ func (m *Model) browsingControls(route string) {
 				mygoUI.Button(m.L("Shuffle")).OnClick(func() { m.playVisibleTracks(true) })
 				mygoUI.Button(m.L("Play random")).OnClick(func() { m.playRandomTracks("") })
 			}
+			mygoUI.Spacer()
 			m.sortMenu(m.L("Sort"), trackSortOptions, m.extras.trackSort, m.setTrackSort)
 			mygoUI.Button(m.L("Columns")).OnClick(func() { m.extras.columnsOpen.Set(true) })
 		case routePlaylists:
+			mygoUI.Spacer()
 			m.viewModeButtons()
 		case "artist":
+			mygoUI.Spacer()
 			m.sortMenu(m.L("Discography"), []string{"Year (ascending)", "Year (descending)", "Name (A-Z)"}, m.extras.discographySort, m.setDiscographySort)
 			m.sortMenu(m.L("Sort tracks"), trackSortOptions, m.extras.trackSort, m.setTrackSort)
 			mygoUI.Button(m.L("Columns")).OnClick(func() { m.extras.columnsOpen.Set(true) })
@@ -247,11 +249,9 @@ func (m *Model) browsingControls(route string) {
 }
 
 func (m *Model) albumViewControls(route string) {
+	m.albumFilterButton()
+	mygoUI.Spacer()
 	m.sortMenu(m.L("Sort"), m.albumSortOrders(), m.extras.albumSort, m.setAlbumSort)
-	mygoUI.Button(m.L("Album filters")).OnClick(func() {
-		m.extras.filterOpen.Set(true)
-		m.ensureGenres()
-	})
 	m.viewModeButtons()
 	mygoUI.Show(func() bool { return m.extras.viewMode.Get() == "grid" }, func() {
 		mygoUI.Slider(m.extras.cardSizeSlider, 150, 350).Label(m.L("Card size")).Style(s.Width(120)).OnChange(func() {
@@ -262,6 +262,43 @@ func (m *Model) albumViewControls(route string) {
 			m.rememberPageControls(route)
 		})
 	})
+}
+
+func (m *Model) albumFilterButton() mygoUI.Element {
+	return mygoUI.Button(m.L("Album filters")).Style(s.Dynamic(func() s.Attr {
+		if m.albumFiltersActive() {
+			return s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+		}
+		return s.Attr{}
+	})).OnClick(func() {
+		m.extras.filterOpen.Set(true)
+		m.ensureGenres()
+	})
+}
+
+func (m *Model) albumFiltersActive() bool {
+	route := ""
+	if m.route != nil {
+		route = m.route.Get()
+	}
+	if len(m.extras.filterGenres.Get()) > 0 {
+		return true
+	}
+	if year, err := strconv.Atoi(m.extras.filterMinYear.Get()); err == nil && year != 0 {
+		return true
+	}
+	if year, err := strconv.Atoi(m.extras.filterMaxYear.Get()); err == nil && year != 0 {
+		return true
+	}
+	if route == routeFavorites {
+		return false
+	}
+	switch m.extras.filterFavorites.Get() {
+	case "favorite", "unfavorite":
+		return true
+	default:
+		return false
+	}
 }
 
 func (m *Model) albumSortOrders() []string {

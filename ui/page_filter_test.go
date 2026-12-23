@@ -7,27 +7,39 @@ import (
 	"github.com/thenktor/discnegative/backend/mediaprovider"
 )
 
-func TestPageSearchFieldLabelMatchesRouteType(t *testing.T) {
-	for _, test := range []struct {
-		route string
-		want  string
-	}{
-		{route: "album:1", want: "Filter"},
-		{route: "artist:1", want: "Filter"},
-		{route: "playlist:1", want: "Filter"},
-		{route: routeAlbums, want: "Search page"},
-		{route: routeArtists, want: "Search page"},
-		{route: routeTracks, want: "Search page"},
+func TestPageSearchFieldUsesFilterLabel(t *testing.T) {
+	for _, route := range []string{
+		routeAlbums, routeArtists, routeTracks, routeFavorites,
+		routeGenres, routeRadios, routePlaylists, routeSearch,
+		"album:1", "artist:1", "playlist:1", "genre:1",
 	} {
 		m := newPageStateTestModel()
-		tt := mygoUI.NewTester(func() { m.pageSearchField(test.route) }, 500, 100)
-		info, ok := tt.AccessByRole(mygoUI.RoleTextField, test.want)
+		tt := mygoUI.NewTester(func() { m.pageSearchField(route) }, 500, 100)
+		info, ok := tt.AccessByRole(mygoUI.RoleTextField, "Filter")
 		if !ok {
-			t.Errorf("route %q has no field labeled %q", test.route, test.want)
+			t.Errorf("route %q has no field labeled Filter", route)
 			continue
 		}
-		if info.Placeholder != test.want {
-			t.Errorf("route %q placeholder = %q, want %q", test.route, info.Placeholder, test.want)
+		if info.Placeholder != "Filter" {
+			t.Errorf("route %q placeholder = %q, want Filter", route, info.Placeholder)
+		}
+		if _, ok := tt.AccessByRole(mygoUI.RoleTextField, "Search page"); ok {
+			t.Errorf("route %q still uses the Search page label", route)
+		}
+	}
+}
+
+func TestPageSearchFieldGermanUsesFilter(t *testing.T) {
+	for _, route := range []string{routeAlbums, routeArtists, routeTracks, routeFavorites, "genre:1", "album:1"} {
+		m := newPageStateTestModel()
+		m.tr = newTranslator("de")
+		tt := mygoUI.NewTester(func() { m.pageSearchField(route) }, 500, 100)
+		info, ok := tt.AccessByRole(mygoUI.RoleTextField, "Filter")
+		if !ok || info.Placeholder != "Filter" {
+			t.Errorf("German route %q does not use Filter: info=%+v present=%v", route, info, ok)
+		}
+		if tt.HasText("Suchseite") {
+			t.Errorf("German route %q still shows Suchseite", route)
 		}
 	}
 }
@@ -128,7 +140,7 @@ func TestFilterFieldClearButtonAndEscape(t *testing.T) {
 	}
 }
 
-func TestServerSearchRouteStillLoadsOnSubmit(t *testing.T) {
+func TestServerBackedRouteStillLoadsOnSubmit(t *testing.T) {
 	for _, route := range []string{routeAlbums, routeArtists} {
 		m := newPageStateTestModel()
 		calls := 0
@@ -140,10 +152,10 @@ func TestServerSearchRouteStillLoadsOnSubmit(t *testing.T) {
 			}
 		})
 		tt := mygoUI.NewTester(func() { m.pageSearchField(route) }, 500, 100)
-		tt.Focus("Search page")
+		tt.Focus("Filter")
 		tt.Key(0, mygoUI.KeyEnter)
 		if calls != 1 {
-			t.Fatalf("server search route %q load calls = %d, want 1", route, calls)
+			t.Fatalf("server-backed route %q load calls = %d, want 1", route, calls)
 		}
 	}
 }

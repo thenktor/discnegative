@@ -115,7 +115,7 @@ func (m *Model) rememberRouteTab(route string) {
 		}
 		m.extras.settingsNowPlayingInitialView.Set(m.App.Config.NowPlayingConfig.InitialView)
 	}
-	m.App.SaveConfigFile()
+	m.saveConfig()
 	m.rememberPageControls(route)
 }
 
@@ -244,14 +244,19 @@ func (m *Model) globalStatusHidden() bool {
 
 func (m *Model) globalStatusBar() {
 	mygoUI.Row().Label("status-bar").Hidden(m.globalStatusHidden).Style(
-		s.Height(26), s.Padding(4, 16), s.Align(s.Center),
-		s.Background(s.Palette.Surface),
-		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+		s.Height(26), s.Padding(4, 16), s.Align(s.Center), s.BorderColor(s.Palette.Border),
 		s.Dynamic(func() s.Attr {
-			if m.route != nil && m.route.Peek() == routeNowPlaying {
-				return s.Of(s.Position(s.Relative), s.Width(s.Fill))
+			if m.route != nil && m.route.Get() == routeNowPlaying {
+				return s.Of(
+					s.Position(s.Relative), s.Width(s.Fill),
+					s.BorderWidth(1, 0, 0, 0), s.Radius(0),
+				)
 			}
-			return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0))
+			return s.Of(
+				s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0),
+				s.Background(s.Palette.Surface),
+				s.BorderWidth(1, 0, 0, 0), s.Radius(0),
+			)
 		}),
 	).Children(func() {
 		mygoUI.Text(func() string {

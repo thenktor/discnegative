@@ -3,6 +3,7 @@ package ui
 import (
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	mygoUI "github.com/egoist/mygo/ui"
@@ -149,14 +150,45 @@ func TestPlayerAlbumYearIsOutsideAlbumLink(t *testing.T) {
 	if _, ok := tt.AccessByRole(mygoUI.RoleLink, "(2024)"); ok {
 		t.Fatal("album year is rendered as a link")
 	}
-	if year.X < albumLink.Bounds.X+albumLink.Bounds.W+3 {
-		t.Fatalf("album year is not positioned after the album link: link %+v year %+v", albumLink, year)
+	if !tt.HasText(" (2024)") {
+		t.Fatal("album year does not retain its original leading space")
+	}
+	difference := year.X - (albumLink.Bounds.X + albumLink.Bounds.W)
+	if difference < -1 || difference > 1 {
+		t.Fatalf("album year is not directly adjacent to the album link: link %+v year %+v", albumLink, year)
 	}
 
 	m.extras.settingsShowYears.Set(false)
 	tt.Frame()
 	if tt.HasText("(2024)") {
 		t.Fatal("album year remains visible when ShowYears is disabled")
+	}
+}
+
+func TestPlayerAlbumYearStaysAdjacentToLongTitle(t *testing.T) {
+	m := newTrackListTestModel(routeNowPlaying)
+	track := fullTracklistTestTrack()
+	track.Album = strings.Repeat("Long album title ", 12)
+	track.AlbumID = "album"
+	track.Year = 2024
+	m.nowPlaying.Set(track)
+	m.extras.settingsShowYears.Set(true)
+	tt := mygoUI.NewTester(m.playerNowPlayingCard, 700, 300)
+
+	albumLink, ok := tt.AccessByRole(mygoUI.RoleLink, track.Album)
+	if !ok {
+		t.Fatal("long album title link is missing")
+	}
+	year, ok := tt.Find("player-album-year")
+	if !ok || year.W <= 0 {
+		t.Fatalf("album year is not visible beside long title: %+v, %v", year, ok)
+	}
+	difference := year.X - (albumLink.Bounds.X + albumLink.Bounds.W)
+	if difference < -1 || difference > 1 {
+		t.Fatalf("album year detached from long title: link %+v year %+v gap %v", albumLink.Bounds, year, difference)
+	}
+	if albumLink.Bounds.H > 25 || year.H > 25 {
+		t.Fatalf("album title and year wrap instead of sharing one ellipsized line: link %+v year %+v", albumLink.Bounds, year)
 	}
 }
 

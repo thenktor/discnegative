@@ -139,16 +139,9 @@ func (m *Model) nowPlayingCoverCard() {
 
 func (m *Model) nowPlayingContentCard() {
 	mygoUI.Column().Style(s.Width(s.Percent(80)), s.Height(s.Percent(80)), s.MinWidth(0), s.MinHeight(0), s.Padding(12), s.Gap(8), m.themeBackground("NowPlayingPanel"), s.Radius(8)).Children(func() {
-		mygoUI.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.FontSize(fyneTextSize)).Children(func() {
-			m.tabLink(m.L("Lyrics"), func() bool { return m.detailTab.Get() == 0 }, func() {
-				m.detailTab.Set(0)
-				m.rememberRouteTab(routeNowPlaying)
-			})
-			m.tabLink(m.L("Related"), func() bool { return m.detailTab.Get() == 1 }, func() {
-				m.detailTab.Set(1)
-				m.rememberRouteTab(routeNowPlaying)
-			})
-		})
+		mygoUI.Tabs(m.detailTab, m.L("Lyrics"), m.L("Related")).
+			Style(s.Width(s.Fill), s.FontSize(fyneTextSize)).
+			OnChange(func() { m.rememberRouteTab(routeNowPlaying) })
 		mygoUI.TabPanels(m.detailTab,
 			m.lyricsView,
 			m.relatedList,

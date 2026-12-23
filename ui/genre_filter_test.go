@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"slices"
 	"testing"
 
@@ -120,6 +121,86 @@ func TestAlbumFilterOptionsUseMultipleGenres(t *testing.T) {
 	options := m.albumFilterOptions()
 	if len(options.Genres) != 2 || options.Genres[0] != "Rock" || options.Genres[1] != "Jazz" {
 		t.Fatalf("album filter genres = %v", options.Genres)
+	}
+}
+
+func TestAlbumFiltersActiveOptions(t *testing.T) {
+	m := newPageStateTestModel()
+	m.route.Set(routeAlbums)
+	for _, test := range []struct {
+		name     string
+		genres   []string
+		minYear  string
+		maxYear  string
+		favorite string
+		want     bool
+	}{
+		{name: "empty", favorite: "all", want: false},
+		{name: "genres", genres: []string{"Rock"}, favorite: "all", want: true},
+		{name: "minimum year", minYear: "2000", favorite: "all", want: true},
+		{name: "maximum year", maxYear: "2020", favorite: "all", want: true},
+		{name: "invalid year", minYear: "invalid", favorite: "all", want: false},
+		{name: "favorites", favorite: "favorite", want: true},
+		{name: "not favorites", favorite: "unfavorite", want: true},
+	} {
+		m.extras.filterGenres.Set(test.genres)
+		m.extras.filterMinYear.Set(test.minYear)
+		m.extras.filterMaxYear.Set(test.maxYear)
+		m.extras.filterFavorites.Set(test.favorite)
+		if got := m.albumFiltersActive(); got != test.want {
+			t.Errorf("%s: albumFiltersActive = %v, want %v", test.name, got, test.want)
+		}
+	}
+
+	m.route.Set(routeFavorites)
+	m.extras.filterGenres.Set(nil)
+	m.extras.filterMinYear.Set("")
+	m.extras.filterMaxYear.Set("")
+	m.extras.filterFavorites.Set("all")
+	if m.albumFiltersActive() {
+		t.Fatal("the fixed favorites-only baseline marks the button as an active additional filter")
+	}
+	m.extras.filterGenres.Set([]string{"Rock"})
+	if !m.albumFiltersActive() {
+		t.Fatal("an additional genre filter is not active on favorites")
+	}
+}
+
+func TestAlbumFilterButtonHighlightFollowsActiveFilters(t *testing.T) {
+	m := newPageStateTestModel()
+	m.route.Set(routeAlbums)
+	m.extras.filterOpen = mygoUI.NewSignal(false)
+	tt := mygoUI.NewTester(func() {
+		mygoUI.Current().SetTheme(mygoUI.LightTheme())
+		m.albumFilterButton()
+	}, 300, 100)
+	rect, ok := tt.Find("Album filters")
+	if !ok {
+		t.Fatal("album filter button is missing")
+	}
+	pixel := func() color.RGBA {
+		return tt.Image().RGBAAt(int(rect.X+2), int(rect.Y+rect.H/2))
+	}
+	inactive := pixel()
+	m.extras.filterOpen.Set(true)
+	tt.Frame()
+	if opened := pixel(); opened != inactive {
+		t.Fatalf("opening the dialog alone changes the button background: %+v -> %+v", inactive, opened)
+	}
+
+	m.extras.filterOpen.Set(false)
+	m.extras.filterGenres.Set([]string{"Rock"})
+	tt.Frame()
+	active := pixel()
+	accent := mygoUI.LightTheme().Accent
+	want := color.RGBA{R: accent.R, G: accent.G, B: accent.B, A: accent.A}
+	if active != want {
+		t.Fatalf("active button background = %+v, want accent %+v (inactive %+v)", active, want, inactive)
+	}
+	m.extras.filterGenres.Set(nil)
+	tt.Frame()
+	if cleared := pixel(); cleared != inactive {
+		t.Fatalf("cleared filters did not restore the inactive background: %+v -> %+v", active, cleared)
 	}
 }
 

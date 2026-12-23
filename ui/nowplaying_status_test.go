@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -125,6 +126,46 @@ func TestGlobalStatusBarAlwaysPresentOnNowPlaying(t *testing.T) {
 	rect, ok := tt.Find("status-bar")
 	if !ok || rect.H != 26 {
 		t.Fatalf("Now Playing status bar = %+v, %v; want permanent 26 DIP bar", rect, ok)
+	}
+}
+
+func TestNowPlayingStatusHasSeparatorWithoutBackground(t *testing.T) {
+	m := newNowPlayingStatusTestModel()
+	backdrop := s.RGB(10, 20, 30)
+	backdropPixel := color.RGBA{R: backdrop.R, G: backdrop.G, B: backdrop.B, A: 255}
+	tt := mygoUI.NewTester(func() {
+		mygoUI.Current().SetTheme(mygoUI.LightTheme())
+		mygoUI.Column().Style(fillStyle, s.Background(backdrop)).Children(m.globalStatusBar)
+	}, 400, 40)
+	statusRect := func() mygoUI.Rect {
+		rect, ok := tt.Find("status-bar")
+		if !ok {
+			t.Fatal("status bar not found")
+		}
+		return rect
+	}
+	rect := statusRect()
+	background := tt.Image().RGBAAt(int(rect.X+rect.W-4), int(rect.Y+rect.H/2))
+	if background != backdropPixel {
+		t.Fatalf("Now Playing status has its own background: got %+v, want transparent backdrop %+v", background, backdropPixel)
+	}
+	separator := tt.Image().RGBAAt(int(rect.X+rect.W/2), int(rect.Y))
+	if separator == backdropPixel {
+		t.Fatal("horizontal separator above Now Playing status is missing")
+	}
+	for _, x := range []float32{rect.X + 4, rect.X + rect.W/2, rect.X + rect.W - 4} {
+		if got := tt.Image().RGBAAt(int(x), int(rect.Y)); got != separator {
+			t.Fatalf("separator is not a continuous horizontal line at x=%v: got %+v, want %+v", x, got, separator)
+		}
+	}
+
+	m.route.Set(routeAlbums)
+	m.status.Set("Working")
+	tt.Frame()
+	rect = statusRect()
+	other := tt.Image().RGBAAt(int(rect.X+rect.W-4), int(rect.Y+rect.H/2))
+	if other == backdropPixel {
+		t.Fatal("other routes lost their solid status overlay")
 	}
 }
 

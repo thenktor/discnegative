@@ -193,8 +193,8 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 	if !tt.HasText("Album filters") || tt.HasText("Shuffle") {
 		t.Fatal("album tab does not have the expected album controls")
 	}
-	if _, ok := tt.Find("Search page"); !ok {
-		t.Fatal("album tab search is missing")
+	if _, ok := tt.Find("Filter"); !ok {
+		t.Fatal("album tab filter is missing")
 	}
 
 	m.detailTab.Set(1)
@@ -202,8 +202,8 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 	if tt.HasText("Album filters") || tt.HasText("Shuffle") {
 		t.Fatal("artist tab retains album or shuffle controls")
 	}
-	if _, ok := tt.Find("Search page"); ok {
-		t.Fatal("artist tab retains the album search")
+	if _, ok := tt.Find("Filter"); ok {
+		t.Fatal("artist tab retains the album filter")
 	}
 
 	m.detailTab.Set(2)
@@ -211,7 +211,7 @@ func TestFavoritesHeaderControlsFollowTab(t *testing.T) {
 	if !tt.HasText("Shuffle") || tt.HasText("Album filters") {
 		t.Fatal("songs tab does not have the expected track controls")
 	}
-	if _, ok := tt.Find("Search page"); ok {
-		t.Fatal("songs tab retains the album search")
+	if _, ok := tt.Find("Filter"); ok {
+		t.Fatal("songs tab retains the album filter")
 	}
 }
