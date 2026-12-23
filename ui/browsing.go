@@ -96,7 +96,7 @@ func (m *Model) saveColumnConfig() {
 }
 
 func (m *Model) sortMenu(label string, options []string, selected *mygoUI.Signal[string], apply func(string)) {
-	mygoUI.MenuButton(label, func(menu *mygoUI.Menu) {
+	iconMenuButton(iconSort, label, func(menu *mygoUI.Menu) {
 		for _, option := range options {
 			option := option
 			name := option

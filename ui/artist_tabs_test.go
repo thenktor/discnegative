@@ -6,6 +6,35 @@ import (
 	mygoUI "github.com/egoist/mygo/ui"
 )
 
+func TestArtistTrackTabsHaveColumnsButton(t *testing.T) {
+	const route = "artist:1"
+	m := newTrackListTestModel(route)
+	m.saveConfigFile = func() {}
+	m.extras.columnsOpen = mygoUI.NewSignal(false)
+	tt := mygoUI.NewTester(func() { m.artistDetailView(route) }, 700, 400)
+	if _, ok := tt.Find("Columns"); ok {
+		t.Fatal("discography gained a duplicate direct Columns button")
+	}
+
+	for _, tab := range []string{"Top Tracks", "All Tracks"} {
+		if err := tt.Click(tab); err != nil {
+			t.Fatalf("select %s: %v", tab, err)
+		}
+		if _, ok := tt.Find("Columns"); !ok {
+			t.Errorf("%s has no direct Columns button", tab)
+			continue
+		}
+		m.extras.columnsOpen.Set(false)
+		tt.Frame()
+		if err := tt.Click("Columns"); err != nil {
+			t.Fatalf("open Columns from %s: %v", tab, err)
+		}
+		if !m.extras.columnsOpen.Peek() {
+			t.Errorf("Columns button on %s did not open the dialog", tab)
+		}
+	}
+}
+
 func TestArtistDetailUsesRealTabs(t *testing.T) {
 	const route = "artist:1"
 	m := newTrackListTestModel(route)

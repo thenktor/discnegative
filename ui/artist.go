@@ -30,6 +30,9 @@ func (m *Model) artistTabBar(route string) {
 			OnChange(func() { m.rememberRouteTab(route) })
 		mygoUI.Spacer()
 		iconMenuButton(iconSort, m.L("Sort"), m.artistSortMenu)
+		mygoUI.Show(func() bool { return m.detailTab.Get() != 0 }, func() {
+			mygoUI.Button(m.L("Columns")).OnClick(func() { m.extras.columnsOpen.Set(true) })
+		})
 	})
 }
 
