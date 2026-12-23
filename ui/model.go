@@ -576,7 +576,7 @@ func (m *Model) updateHistoryButtons() {
 
 func (m *Model) refresh() {
 	route := m.route.Peek()
-	m.loadRoute(route)
+	m.reloadRoute(route)
 	if route == routeNowPlaying {
 		m.routeShown(route)
 	}

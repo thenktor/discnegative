@@ -72,9 +72,17 @@ func (m *Model) loadRoute(route string) {
 	m.loadRouteWithOptions(route, streamOptions{})
 }
 
+func (m *Model) reloadRoute(route string) {
+	if m.loadRouteFunc != nil {
+		m.loadRouteFunc(route)
+		return
+	}
+	m.loadRouteWithOptions(route, streamOptions{preserveControls: true})
+}
+
 func (m *Model) loadRouteWithOptions(route string, opts streamOptions) {
 	state := m.pageState(route)
-	if !opts.appendFirst && !state.loaded {
+	if !opts.appendFirst && !opts.preserveControls && !state.loaded {
 		m.configureNewRoute(route)
 	}
 	m.cancelStream()
@@ -338,7 +346,7 @@ func (m *Model) submitSearch() {
 		return
 	}
 	if m.route.Peek() == routeSearch {
-		m.loadRoute(routeSearch)
+		m.reloadRoute(routeSearch)
 	} else {
 		m.navigate(routeSearch)
 	}

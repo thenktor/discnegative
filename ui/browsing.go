@@ -116,14 +116,14 @@ func (m *Model) setAlbumSort(order string) {
 	m.extras.albumSort.Set(order)
 	m.App.Config.AlbumsPage.SortOrder = order
 	m.App.SaveConfigFile()
-	m.loadRoute(m.route.Peek())
+	m.reloadRoute(m.route.Peek())
 }
 
 func (m *Model) setArtistSort(order string) {
 	m.extras.artistSort.Set(order)
 	m.App.Config.ArtistsPage.SortOrder = order
 	m.App.SaveConfigFile()
-	m.loadRoute(m.route.Peek())
+	m.reloadRoute(m.route.Peek())
 }
 
 func (m *Model) setDiscographySort(order string) {
@@ -190,7 +190,7 @@ func (m *Model) pageSearchField(route string) {
 			m.savePageState(route)
 			return
 		}
-		m.loadRoute(route)
+		m.reloadRoute(route)
 	}).
 		Label(label).Ref(&m.pageSearchInput).Style(s.Width(220))
 }
@@ -343,7 +343,7 @@ func (m *Model) pageSearchChanged(route string) {
 		state.searchBase = nil
 		m.extras.pages[route] = base
 		if !m.restorePageState(route) {
-			m.loadRoute(route)
+			m.reloadRoute(route)
 		}
 		return
 	}
@@ -369,7 +369,7 @@ func (m *Model) pageSearchChanged(route string) {
 	m.extras.pageSearchTimer = time.AfterFunc(350*time.Millisecond, func() {
 		m.post(func() {
 			if m.route.Peek() == route {
-				m.loadRoute(route)
+				m.reloadRoute(route)
 			}
 		})
 	})
@@ -414,7 +414,7 @@ func (m *Model) resetFilters() {
 	m.extras.filterMinYear.Set("")
 	m.extras.filterMaxYear.Set("")
 	m.extras.filterFavorites.Set("all")
-	m.loadRoute(m.route.Peek())
+	m.reloadRoute(m.route.Peek())
 }
 
 func (m *Model) showAlbumYears() bool {
@@ -876,7 +876,7 @@ func (m *Model) filterDialog() {
 				mygoUI.Button(m.L("Cancel")).OnClick(func() { m.extras.filterOpen.Set(false) })
 				mygoUI.PrimaryButton(m.L("Apply")).OnClick(func() {
 					m.extras.filterOpen.Set(false)
-					m.loadRoute(m.route.Peek())
+					m.reloadRoute(m.route.Peek())
 				})
 			})
 		})
