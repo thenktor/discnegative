@@ -7,6 +7,68 @@ import (
 	"github.com/thenktor/discnegative/backend/mediaprovider"
 )
 
+func TestFavoritesUsesRealTabs(t *testing.T) {
+	m := newTrackListTestModel(routeFavorites)
+	m.loadRouteFunc = func(string) {}
+	saveCalls := 0
+	m.saveConfigFile = func() { saveCalls++ }
+	tt := mygoUI.NewTester(func() { m.routeContent(routeFavorites) }, 700, 500)
+	for _, label := range []string{"Albums", "Artists", "Tracks"} {
+		if _, ok := tt.AccessByRole(mygoUI.RoleTab, label); !ok {
+			t.Errorf("tab %q is missing", label)
+		}
+		if _, ok := tt.AccessByRole(mygoUI.RoleLink, label); ok {
+			t.Errorf("tab %q is implemented as a link", label)
+		}
+		if _, ok := tt.AccessByRole(mygoUI.RoleRadio, label); ok {
+			t.Errorf("tab %q is still a segmented radio control", label)
+		}
+	}
+	if _, ok := tt.AccessByRole(mygoUI.RoleTabPanel, ""); !ok {
+		t.Fatal("tab panel is missing")
+	}
+	tabList, ok := tt.AccessByRole(mygoUI.RoleTabList, "")
+	if !ok {
+		t.Fatal("tab list is missing")
+	}
+	if tabList.Bounds.W >= 699 {
+		t.Fatalf("tabs still fill the window width: %+v", tabList.Bounds)
+	}
+	if !tt.Checked("Albums") || !tt.HasText("No albums found") {
+		t.Fatal("albums tab is not initially selected with its panel")
+	}
+
+	if err := tt.Click("Artists"); err != nil {
+		t.Fatalf("select artists tab: %v", err)
+	}
+	if m.detailTab.Peek() != 1 || !tt.Checked("Artists") || !tt.HasText("No artists found") {
+		t.Fatal("artists tab did not select its panel")
+	}
+	if m.App.Config.FavoritesPage.InitialView != "Artists" || saveCalls != 1 {
+		t.Fatalf("artists tab was not remembered once: view=%q saves=%d", m.App.Config.FavoritesPage.InitialView, saveCalls)
+	}
+
+	if err := tt.Click("Tracks"); err != nil {
+		t.Fatalf("select tracks tab: %v", err)
+	}
+	if m.detailTab.Peek() != 2 || !tt.Checked("Tracks") || !tt.HasText("No tracks found") {
+		t.Fatal("tracks tab did not select its panel")
+	}
+	if m.App.Config.FavoritesPage.InitialView != "Songs" || saveCalls != 2 {
+		t.Fatalf("tracks tab was not remembered once: view=%q saves=%d", m.App.Config.FavoritesPage.InitialView, saveCalls)
+	}
+
+	if err := tt.Click("Albums"); err != nil {
+		t.Fatalf("select albums tab: %v", err)
+	}
+	if m.detailTab.Peek() != 0 || !tt.Checked("Albums") || !tt.HasText("No albums found") {
+		t.Fatal("albums tab did not restore its panel")
+	}
+	if m.App.Config.FavoritesPage.InitialView != "Albums" || saveCalls != 3 {
+		t.Fatalf("albums tab was not remembered once: view=%q saves=%d", m.App.Config.FavoritesPage.InitialView, saveCalls)
+	}
+}
+
 func TestFavoritesPanelsLoadingEmptyAndContentStates(t *testing.T) {
 	for _, test := range []struct {
 		name     string

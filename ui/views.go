@@ -206,7 +206,9 @@ func (m *Model) routeContent(route string) {
 		})
 	case routeFavorites:
 		mygoUI.Column().Style(fillStyle).Children(func() {
-			mygoUI.Segmented(m.detailTab, m.L("Albums"), m.L("Artists"), m.L("Tracks")).FillEqually().OnChange(func() { m.favoritesTabChanged(route) })
+			mygoUI.Tabs(m.detailTab, m.L("Albums"), m.L("Artists"), m.L("Tracks")).
+				Style(s.AlignSelf(s.Start)).
+				OnChange(func() { m.favoritesTabChanged(route) })
 			mygoUI.TabPanels(m.detailTab,
 				m.favoritesAlbumsPanel,
 				m.favoritesArtistsPanel,
