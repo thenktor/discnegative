@@ -72,6 +72,15 @@ func (m *Model) scrollToCurrentQueue() {
 	}
 }
 
+func (m *Model) selectAllTracks() {
+	tracks := m.tracks.Peek()
+	ids := make([]string, len(tracks))
+	for i, track := range tracks {
+		ids[i] = track.ID
+	}
+	m.extras.trackSelection.Replace(ids...)
+}
+
 func (m *Model) selectAllCurrent() {
 	if m.route.Peek() == routeNowPlaying && m.detailTab.Peek() == 1 {
 		m.selectAllRelated()
@@ -79,13 +88,12 @@ func (m *Model) selectAllCurrent() {
 	}
 	kind, _, _ := strings.Cut(m.route.Peek(), ":")
 	switch kind {
-	case routeTracks, "album", "artist", "playlist", routeFavorites:
-		tracks := m.tracks.Peek()
-		ids := make([]string, len(tracks))
-		for i, track := range tracks {
-			ids[i] = track.ID
+	case routeTracks, "album", "artist", "playlist":
+		m.selectAllTracks()
+	case routeFavorites:
+		if m.detailTab.Peek() == 2 {
+			m.selectAllTracks()
 		}
-		m.extras.trackSelection.Replace(ids...)
 	case routeAlbums, "genre":
 		albums := m.albums.Peek()
 		ids := make([]string, len(albums))
@@ -199,13 +207,13 @@ func (m *Model) queueItemMenuMode(menu *mygoUI.Menu, item queueItem, allowRemove
 		track := tracks[0]
 		menu.Item(m.L("Play song radio")).OnClick(func() { m.playSongRadio(track) })
 		menu.Item(m.L("Add to playlist") + "…").OnClick(func() { m.openPlaylistPicker(trackIDs(tracks)) })
-		menu.Item(m.L("Show info") + "…").OnClick(func() { m.showTrackInfo(track) })
-		menu.Item(m.L("Share") + "…").OnClick(func() { m.showShare(track.ID) })
+		menu.Item(m.L("Show info") + "…").Disabled(len(tracks) != 1).OnClick(func() { m.showTrackInfo(track) })
+		m.addShareMenuItem(menu, track.ID, "track", len(tracks) != 1)
 		if !m.extras.settingsDisableFavorites.Peek() {
 			menu.Item(m.L("Set favorite")).OnClick(func() { m.setTrackFavorite(tracks, true) })
 			menu.Item(m.L("Unset favorite")).OnClick(func() { m.setTrackFavorite(tracks, false) })
 		}
-		if !m.extras.settingsDisableRatings.Peek() {
+		if !m.extras.settingsDisableRatings.Peek() && m.canRate() {
 			menu.Submenu(m.L("Set rating"), func(sub *mygoUI.Menu) {
 				for rating := 0; rating <= 5; rating++ {
 					rating := rating
@@ -251,7 +259,7 @@ func (m *Model) queueRow(item queueItem, r mygoUI.ListRow, related bool) {
 				return s.FontWeight(s.Regular)
 			}))
 			mygoUI.Row().Style(s.Overflow(s.Clip)).Children(func() {
-				m.multiRouteLinks(meta.Artists, meta.ArtistIDs, "artist:")
+				m.mediaArtistLinks(item.Item)
 			})
 		})
 		mygoUI.Text(formatTrackDuration(meta.Duration)).Style(s.Width(60))
@@ -314,17 +322,17 @@ func (m *Model) relatedFooterText() string {
 	for _, item := range items {
 		total += item.Metadata().Duration.Seconds()
 	}
-	if total <= 0 {
+	if len(items) == 0 {
 		return ""
 	}
 	return "TT: " + m.formatTotalTime(total)
 }
 
 func (m *Model) formatTotalTime(seconds float64) string {
-	if seconds <= 0 {
-		return ""
+	if seconds < 3600 {
+		return formatDuration(seconds)
 	}
-	value := int(seconds + 0.5)
+	value := int64(seconds)
 	days := value / 86400
 	value %= 86400
 	hours := value / 3600
@@ -405,6 +413,11 @@ func (m *Model) updateCurrentLyric(position float64) {
 	m.extras.currentLyric.Set(current)
 	if current >= 0 && m.extras.lyricsListElement != nil && (m.route.Peek() == routeNowPlaying || m.rightTab.Peek() == "lyrics") {
 		m.extras.lyricsListElement.ScrollTo(current, s.Center)
+		// Fyne keeps the active line in the upper middle instead of exactly
+		// centered. Recenter first, then move it one sixth of the viewport up.
+		if height := m.extras.lyricsListElement.LayoutBounds().H; height > 0 {
+			m.extras.lyricsListElement.ScrollBy(height / 6)
+		}
 	}
 }
 
@@ -421,7 +434,7 @@ func (m *Model) lyricsView() {
 		list := mygoUI.List(m.lyricItems(), func(line lyricLineItem) int { return line.Index },
 			func(line lyricLineItem, r mygoUI.ListRow) {
 				r.Element().OnClick(func() { m.seekToLyric(line.Index) })
-				mygoUI.Text(line.Text).Style(s.Width(s.Fill), s.Padding(6, 12), s.FontSize(fyneSubHeadingSize), s.Dynamic(func() s.Attr {
+				mygoUI.Text(line.Text).Style(s.Width(s.Fill), s.Padding(6, 12), s.FontSize(fyneSubHeadingSize), m.themeText("InactiveLyric"), s.Dynamic(func() s.Attr {
 					if m.extras.currentLyric.Get() == line.Index {
 						return s.Of(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.Background(s.Palette.SurfacePressed))
 					}

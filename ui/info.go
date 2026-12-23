@@ -22,10 +22,143 @@ func (m *Model) resetInfo(title string) {
 	m.extras.infoURL.Set("")
 	m.extras.infoCopyText.Set("")
 	m.extras.infoKind.Set("")
+	m.extras.infoTrack.Set(nil)
+	m.extras.infoLinks.Set(nil)
+}
+
+func (m *Model) setInfoLinks(links []infoLink) {
+	m.extras.infoLinks.Set(links)
+	m.extras.infoURL.Set("")
+	if len(links) > 0 {
+		m.extras.infoURL.Set(links[0].URL)
+	}
+}
+
+func (m *Model) openInfoURL(url string) {
+	if m.openExternalFunc != nil {
+		m.openExternalFunc(url)
+		return
+	}
+	m.openExternal(url)
+}
+
+func (m *Model) navigateInfo(route string) {
+	m.extras.infoOpen.Set(false)
+	if m.navigateFunc != nil {
+		m.navigateFunc(route)
+		return
+	}
+	m.navigate(route)
+}
+
+func (m *Model) infoRouteLink(label, route string) mygoUI.Element {
+	return m.styleLink(mygoUI.Link(label, "").OnClick(func() { m.navigateInfo(route) }))
+}
+
+func (m *Model) infoMultiRouteLinks(names, ids []string, prefix string) {
+	for i, name := range names {
+		if i > 0 {
+			mygoUI.Text(", ")
+		}
+		id := name
+		if i < len(ids) && ids[i] != "" {
+			id = ids[i]
+		}
+		name, id := name, id
+		m.infoRouteLink(name, prefix+id)
+	}
+}
+
+func (m *Model) infoTextRow(label, value string) {
+	if value == "" {
+		return
+	}
+	mygoUI.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
+		mygoUI.Text(m.L(label)).Style(s.Width(170), s.TextAlign(s.End), s.FontWeight(s.Bold))
+		mygoUI.Text(value).Style(s.Grow(1), s.MinWidth(0)).Selectable()
+	})
+}
+
+func (m *Model) infoLinkRow(label, name, route string) {
+	if name == "" {
+		return
+	}
+	mygoUI.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
+		mygoUI.Text(m.L(label)).Style(s.Width(170), s.TextAlign(s.End), s.FontWeight(s.Bold))
+		m.infoRouteLink(name, route).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+	})
+}
+
+func (m *Model) infoLinksRow(label string, names, ids []string, prefix string) {
+	if len(names) == 0 {
+		return
+	}
+	mygoUI.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
+		mygoUI.Text(m.L(label)).Style(s.Width(170), s.TextAlign(s.End), s.FontWeight(s.Bold))
+		mygoUI.Row().Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
+			m.infoMultiRouteLinks(names, ids, prefix)
+		})
+	})
+}
+
+func (m *Model) trackInfoContent(track *mediaprovider.Track) {
+	m.infoTextRow("Title", track.Title)
+	if track.AlbumID != "" {
+		m.infoLinkRow("Album", track.Album, "album:"+track.AlbumID)
+	} else {
+		m.infoTextRow("Album", track.Album)
+	}
+	m.infoLinksRow("Artists", track.ArtistNames, track.ArtistIDs, "artist:")
+	m.infoLinksRow("Album artists", track.AlbumArtistNames, track.AlbumArtistIDs, "artist:")
+	m.infoLinksRow("Composers", track.ComposerNames, track.ComposerIDs, "artist:")
+	m.infoLinksRow("Genres", track.Genres, track.Genres, "genre:")
+	m.infoTextRow("Duration", formatTrackDuration(track.Duration))
+	m.infoTextRow("Comment", track.Comment)
+	m.infoTextRow("Year", fmt.Sprintf("%d", track.Year))
+	m.infoTextRow("Track number", fmt.Sprintf("%d", track.TrackNumber))
+	m.infoTextRow("Disc number", fmt.Sprintf("%d", track.DiscNumber))
+	if track.BPM > 0 {
+		m.infoTextRow("BPM", fmt.Sprintf("%d", track.BPM))
+	}
+	m.infoTextRow("File path", track.FilePath)
+	m.infoTextRow("Content type", track.ContentType)
+	m.infoTextRow("File type", track.Extension)
+	if track.BitRate > 0 {
+		m.infoTextRow("Bit rate", fmt.Sprintf("%d kbps", track.BitRate))
+	}
+	if track.SampleRate > 0 {
+		m.infoTextRow("Sample rate", fmt.Sprintf("%d Hz", track.SampleRate))
+	}
+	if track.BitDepth > 0 {
+		m.infoTextRow("Bit depth", strconv.Itoa(track.BitDepth))
+	}
+	if track.Channels > 0 {
+		m.infoTextRow("Channels", strconv.Itoa(track.Channels))
+	}
+	m.infoTextRow("File size", formatBytes(track.Size))
+	if !track.DateAdded.IsZero() {
+		m.infoTextRow("Date added", track.DateAdded.Format(time.RFC1123))
+	}
+	m.infoTextRow("Play count", strconv.Itoa(track.PlayCount))
+	if !track.LastPlayed.IsZero() {
+		m.infoTextRow("Last played", track.LastPlayed.Format(time.RFC1123))
+	}
+	if track.Rating > 0 {
+		m.infoTextRow("Rating", strconv.Itoa(track.Rating))
+	}
+	if track.ReplayGain.TrackGain != 0 || track.ReplayGain.TrackPeak > 0 {
+		m.infoTextRow("Track gain", fmt.Sprintf("%.2f dB", track.ReplayGain.TrackGain))
+		m.infoTextRow("Track peak", fmt.Sprintf("%.6f", track.ReplayGain.TrackPeak))
+	}
+	if track.ReplayGain.AlbumGain != 0 || track.ReplayGain.AlbumPeak > 0 {
+		m.infoTextRow("Album gain", fmt.Sprintf("%.2f dB", track.ReplayGain.AlbumGain))
+		m.infoTextRow("Album peak", fmt.Sprintf("%.6f", track.ReplayGain.AlbumPeak))
+	}
 }
 
 func (m *Model) showTrackInfo(track *mediaprovider.Track) {
 	m.resetInfo(track.Title)
+	m.extras.infoTrack.Set(track)
 	m.extras.infoKind.Set("track")
 	m.extras.infoCoverID.Set(track.CoverArtID)
 	m.extras.infoCopyText.Set(track.FilePath)
@@ -87,19 +220,37 @@ func (m *Model) showTrackInfo(track *mediaprovider.Track) {
 }
 
 func formatBytes(size int64) string {
-	if size <= 0 {
-		return ""
+	value := float64(size)
+	suffix := "B"
+	switch {
+	case size > 1_000_000_000:
+		value /= 1_000_000_000
+		suffix = "GB"
+	case size > 1_000_000:
+		value /= 1_000_000
+		suffix = "MB"
+	case size > 1_000:
+		value /= 1_000
+		suffix = "KB"
 	}
-	const unit = 1024
-	if size < unit {
-		return fmt.Sprintf("%d B", size)
+	format := "%0.2f"
+	if value >= 100 {
+		format = "%0.0f"
+	} else if value >= 10 {
+		format = "%0.1f"
 	}
-	div, exp := int64(unit), 0
-	for n := size / unit; n >= unit && exp < 5; n /= unit {
-		div *= unit
-		exp++
+	return fmt.Sprintf(format+" %s", value, suffix)
+}
+
+func (m *Model) setAlbumInfoLinks(info *mediaprovider.AlbumInfo) {
+	var links []infoLink
+	if info.LastFmUrl != "" {
+		links = append(links, infoLink{Label: "Last.fm", URL: info.LastFmUrl})
 	}
-	return fmt.Sprintf("%.1f %ciB", float64(size)/float64(div), "KMGTPE"[exp])
+	if info.MusicBrainzID != "" {
+		links = append(links, infoLink{Label: "MusicBrainz", URL: "https://musicbrainz.org/release/" + info.MusicBrainzID})
+	}
+	m.setInfoLinks(links)
 }
 
 func (m *Model) showAlbumInfo(album *mediaprovider.Album) {
@@ -117,17 +268,7 @@ func (m *Model) showAlbumInfo(album *mediaprovider.Album) {
 			}
 			var b strings.Builder
 			b.WriteString(plainTextHTML(info.Notes))
-			if info.LastFmUrl != "" {
-				fmt.Fprintf(&b, "\n\nLast.fm: %s", info.LastFmUrl)
-				m.extras.infoURL.Set(info.LastFmUrl)
-			}
-			if info.MusicBrainzID != "" {
-				url := "https://musicbrainz.org/release/" + info.MusicBrainzID
-				fmt.Fprintf(&b, "\nMusicBrainz: %s", url)
-				if m.extras.infoURL.Peek() == "" {
-					m.extras.infoURL.Set(url)
-				}
-			}
+			m.setAlbumInfoLinks(info)
 			if b.Len() == 0 {
 				b.WriteString(m.L("Album info not available"))
 			}
@@ -159,13 +300,14 @@ func (m *Model) showArtistInfo(artist *mediaprovider.Artist) {
 			m.status.Set("")
 			var b strings.Builder
 			b.WriteString(plainTextHTML(info.Biography))
+			var links []infoLink
 			if info.LastFMUrl != "" {
-				fmt.Fprintf(&b, "\n\nLast.fm: %s", info.LastFMUrl)
-				m.extras.infoURL.Set(info.LastFMUrl)
+				links = append(links, infoLink{Label: "Last.fm", URL: info.LastFMUrl})
 			}
 			if info.ImageURL != "" {
-				fmt.Fprintf(&b, "\nImage: %s", info.ImageURL)
+				links = append(links, infoLink{Label: "Image", URL: info.ImageURL})
 			}
+			m.setInfoLinks(links)
 			if len(info.SimilarArtists) > 0 {
 				names := make([]string, len(info.SimilarArtists))
 				for i, similar := range info.SimilarArtists {
@@ -276,8 +418,16 @@ func (m *Model) infoDialog() {
 					mygoUI.Text(m.L("Show info")).Style(mutedStyle)
 				})
 			})
-			mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480)).Children(func() {
-				mygoUI.Text(m.extras.infoBody).Style(s.Width(s.Fill)).Selectable()
+			mygoUI.Show(func() bool {
+				return m.extras.infoKind.Get() == "track" && m.extras.infoTrack.Get() != nil
+			}, func() {
+				mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480)).Children(func() {
+					m.trackInfoContent(m.extras.infoTrack.Peek())
+				})
+			}, func() {
+				mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(480)).Children(func() {
+					mygoUI.Text(m.extras.infoBody).Style(s.Width(s.Fill)).Selectable()
+				})
 			})
 			mygoUI.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
 				mygoUI.Show(func() bool { return m.extras.infoCopyText.Get() != "" }, func() {
@@ -286,8 +436,13 @@ func (m *Model) infoDialog() {
 						m.actionDone(m.L("Copied"), nil)
 					})
 				})
-				mygoUI.Show(func() bool { return m.extras.infoURL.Get() != "" }, func() {
-					mygoUI.Button(m.L("Open URL")).OnClick(func() { m.openExternal(m.extras.infoURL.Peek()) })
+				mygoUI.For(m.extras.infoLinks, func(link infoLink) string { return link.URL }, func(link infoLink) {
+					mygoUI.Button(link.Label).OnClick(func() { m.openInfoURL(link.URL) })
+				})
+				mygoUI.Show(func() bool {
+					return len(m.extras.infoLinks.Get()) == 0 && m.extras.infoURL.Get() != ""
+				}, func() {
+					mygoUI.Button(m.L("Open URL")).OnClick(func() { m.openInfoURL(m.extras.infoURL.Peek()) })
 				})
 				mygoUI.PrimaryButton(m.L("Close")).OnClick(func() { m.extras.infoOpen.Set(false) })
 			})

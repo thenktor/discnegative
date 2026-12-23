@@ -52,15 +52,17 @@ type Model struct {
 	// show or hide the native tray icon without owning its lifecycle.
 	TrayVisibilityChanged func(bool)
 
-	ctx          *mygoUI.Context
-	started      bool
-	closed       atomic.Bool
-	tr           *translator
-	extras       *modelExtras
-	themes       *themeManager
-	monoFamily   string
-	registerFont func([]byte, string) error
-	readFontFile func(string) ([]byte, error)
+	ctx                    *mygoUI.Context
+	started                bool
+	closed                 atomic.Bool
+	tr                     *translator
+	extras                 *modelExtras
+	themes                 *themeManager
+	monoFamily             string
+	uiScaleEffectInstalled bool
+	scaleReader            func() float32
+	registerFont           func([]byte, string) error
+	readFontFile           func(string) ([]byte, error)
 
 	route      *mygoUI.Signal[string]
 	connected  *mygoUI.Signal[bool]
@@ -98,22 +100,26 @@ type Model struct {
 	pageSearchInput mygoUI.Element
 	pageSearchRoute string
 
-	nowPlaying       *mygoUI.Signal[mediaprovider.MediaItem]
-	nowCoverID       *mygoUI.Signal[string]
-	nowBackground    *nowPlayingBackgroundState
-	mediaInfo        *mygoUI.Signal[string]
-	mediaInfoUpdater func()
-	queue            *mygoUI.Signal[[]queueItem]
-	playing          *mygoUI.Signal[bool]
-	position         *mygoUI.Signal[float64]
-	duration         *mygoUI.Signal[float64]
-	seek             *mygoUI.Signal[float64]
-	volume           *mygoUI.Signal[float64]
-	shuffle          *mygoUI.Signal[bool]
-	loopMode         *mygoUI.Signal[int]
-	lyrics           *mygoUI.Signal[*mediaprovider.Lyrics]
-	lyricsLoad       *mygoUI.Signal[bool]
-	relatedLoad      *mygoUI.Signal[bool]
+	nowPlaying           *mygoUI.Signal[mediaprovider.MediaItem]
+	nowCoverID           *mygoUI.Signal[string]
+	nowBackground        *nowPlayingBackgroundState
+	mediaInfo            *mygoUI.Signal[string]
+	mediaInfoUpdater     func()
+	saveConfigFile       func()
+	openSearchResultFunc func(*mediaprovider.SearchResult)
+	navigateFunc         func(string)
+	openExternalFunc     func(string)
+	queue                *mygoUI.Signal[[]queueItem]
+	playing              *mygoUI.Signal[bool]
+	position             *mygoUI.Signal[float64]
+	duration             *mygoUI.Signal[float64]
+	seek                 *mygoUI.Signal[float64]
+	volume               *mygoUI.Signal[float64]
+	shuffle              *mygoUI.Signal[bool]
+	loopMode             *mygoUI.Signal[int]
+	lyrics               *mygoUI.Signal[*mediaprovider.Lyrics]
+	lyricsLoad           *mygoUI.Signal[bool]
+	relatedLoad          *mygoUI.Signal[bool]
 
 	queuePercent *mygoUI.Signal[float32]
 	canBack      *mygoUI.Signal[bool]
@@ -338,7 +344,7 @@ func (m *Model) start(ctx *mygoUI.Context) {
 
 	m.App.UpdateChecker.OnUpdatedVersionFound = func() {
 		tag := m.App.UpdateChecker.VersionTagFound()
-		m.post(func() { m.showUpdate(tag) })
+		m.post(func() { m.handleUpdatedVersionFound(tag) })
 	}
 
 	m.App.ServerManager.OnServerConnected(func(conf *backend.ServerConfig) {
@@ -509,6 +515,7 @@ func (m *Model) navigate(route string) {
 	}
 	if current != "" {
 		m.savePageState(current)
+		m.clearRouteContent()
 	}
 	if current != "" && current != routeWelcome {
 		m.history = append(m.history, current)
@@ -528,6 +535,7 @@ func (m *Model) back() {
 		return
 	}
 	m.savePageState(m.route.Peek())
+	m.clearRouteContent()
 	last := len(m.history) - 1
 	route := m.history[last]
 	m.history = m.history[:last]
@@ -546,6 +554,7 @@ func (m *Model) forward() {
 		return
 	}
 	m.savePageState(m.route.Peek())
+	m.clearRouteContent()
 	last := len(m.future) - 1
 	route := m.future[last]
 	m.future = m.future[:last]
@@ -841,11 +850,27 @@ func (m *Model) initializeCover(id string, cover *coverImage) {
 	m.coverVersion.Update(func(v int) int { return v + 1 })
 	cover.cancel = m.App.ImageManager.GetCoverThumbnailAsync(id, func(img image.Image, err error) {
 		if err != nil {
+			m.post(func() { m.fallbackPlaylistCover(id) })
 			log.Printf("cover %s: %v", id, err)
 			return
 		}
 		m.post(func() { cover.signal.Set(mygoUI.NewBitmap(img)) })
 	})
+}
+
+func (m *Model) fallbackPlaylistCover(id string) {
+	kind, _, _ := strings.Cut(m.route.Peek(), ":")
+	if kind != "playlist" {
+		return
+	}
+	playlist := m.extras.detailPlaylist.Peek()
+	if playlist == nil || playlist.CoverArtID == "" || playlist.CoverArtID != id || id == playlist.ID {
+		return
+	}
+	if m.detailCoverID.Peek() != id {
+		return
+	}
+	m.detailCoverID.Set(playlist.ID)
 }
 
 func (m *Model) dynamicCover(id *mygoUI.Signal[string]) func() mygoUI.ImageSource {
@@ -885,17 +910,12 @@ func (m *Model) saveWindow(width, height int) {
 }
 
 func formatDuration(seconds float64) string {
-	if seconds < 0 || seconds == 0 {
-		return "0:00"
+	if seconds < 0 {
+		seconds = 0
 	}
 	value := int(seconds + 0.5)
-	hours := value / 3600
-	value %= 3600
 	minutes := value / 60
 	seconds = float64(value % 60)
-	if hours > 0 {
-		return fmt.Sprintf("%d:%02d:%02d", hours, minutes, int(seconds))
-	}
 	return fmt.Sprintf("%d:%02d", minutes, int(seconds))
 }
 

@@ -84,7 +84,24 @@ func (m *Model) openPlaylistPlaylistPicker(playlistID string) {
 	}()
 }
 
+func (m *Model) loggedInUser() string {
+	if m.App == nil || m.App.ServerManager == nil {
+		return ""
+	}
+	return m.App.ServerManager.LoggedInUser
+}
+
+func (m *Model) canEditPlaylist(playlist *mediaprovider.Playlist) bool {
+	user := m.loggedInUser()
+	return playlist != nil && user != "" && playlist.Owner == user
+}
+
+func (m *Model) playlistOwnerError() error {
+	return fmt.Errorf("%s", m.L("Not authorized"))
+}
+
 func (m *Model) newPlaylist() {
+	m.extras.playlistEditOwner.Set(m.loggedInUser())
 	m.extras.playlistEditID.Set("")
 	m.extras.playlistName.Set("")
 	m.extras.playlistDescription.Set("")
@@ -93,6 +110,11 @@ func (m *Model) newPlaylist() {
 }
 
 func (m *Model) editPlaylist(playlist *mediaprovider.Playlist) {
+	if !m.canEditPlaylist(playlist) {
+		m.actionDone(m.L("Edit Playlist"), m.playlistOwnerError())
+		return
+	}
+	m.extras.playlistEditOwner.Set(playlist.Owner)
 	m.extras.playlistEditID.Set(playlist.ID)
 	m.extras.playlistName.Set(playlist.Name)
 	m.extras.playlistDescription.Set(playlist.Description)
@@ -122,6 +144,10 @@ func (m *Model) savePlaylist() {
 		return
 	}
 	id := m.extras.playlistEditID.Peek()
+	if id != "" && (m.loggedInUser() == "" || m.extras.playlistEditOwner.Peek() != m.loggedInUser()) {
+		m.actionDone(m.L("Edit Playlist"), m.playlistOwnerError())
+		return
+	}
 	description := m.extras.playlistDescription.Peek()
 	public := m.extras.playlistPublic.Peek()
 	m.performWithCallback(m.L("Save"), func() error {
@@ -133,6 +159,11 @@ func (m *Model) savePlaylist() {
 }
 
 func (m *Model) confirmDeletePlaylist(playlist *mediaprovider.Playlist) {
+	if !m.canEditPlaylist(playlist) {
+		m.actionDone(m.L("Delete Playlist"), m.playlistOwnerError())
+		return
+	}
+	m.extras.playlistEditOwner.Set(playlist.Owner)
 	m.extras.playlistEditID.Set(playlist.ID)
 	m.extras.playlistName.Set(playlist.Name)
 	m.extras.playlistEditOpen.Set(false)
@@ -141,6 +172,10 @@ func (m *Model) confirmDeletePlaylist(playlist *mediaprovider.Playlist) {
 
 func (m *Model) deletePlaylistConfirmed() {
 	id := m.extras.playlistEditID.Peek()
+	if m.loggedInUser() == "" || m.extras.playlistEditOwner.Peek() != m.loggedInUser() {
+		m.actionDone(m.L("Delete Playlist"), m.playlistOwnerError())
+		return
+	}
 	m.performWithCallback(m.L("Delete Playlist"), func() error {
 		return m.App.ServerManager.Server.DeletePlaylist(id)
 	}, func() {
@@ -154,13 +189,13 @@ func (m *Model) deletePlaylistConfirmed() {
 func (m *Model) filteredPickerPlaylists() func() []*mediaprovider.Playlist {
 	return func() []*mediaprovider.Playlist {
 		query := strings.ToLower(strings.TrimSpace(m.extras.playlistPickerQuery.Get()))
-		playlists := m.playlists.Get()
-		if query == "" {
-			return playlists
+		user := m.loggedInUser()
+		if user == "" {
+			return nil
 		}
 		var filtered []*mediaprovider.Playlist
-		for _, playlist := range playlists {
-			if strings.Contains(strings.ToLower(playlist.Name), query) {
+		for _, playlist := range m.playlists.Get() {
+			if playlist.Owner == user && (query == "" || strings.Contains(strings.ToLower(playlist.Name), query)) {
 				filtered = append(filtered, playlist)
 			}
 		}
@@ -217,7 +252,7 @@ func (m *Model) confirmPlaylistPicker(createNew bool) {
 		}
 		m.post(func() {
 			m.status.Set("")
-			m.actionDone(fmt.Sprintf("%d %s", len(added), m.L("Tracks")), err)
+			m.actionDone(m.searchCountLabel("track", len(added)), err)
 			if err == nil {
 				m.extras.playlistPickerOpen.Set(false)
 				m.refresh()
@@ -289,7 +324,9 @@ func (m *Model) playlistEditDialog() {
 			mygoUI.TextArea(m.extras.playlistDescription).Placeholder(m.L("Description")).Lines(2, 5).Label(m.L("Description")).Style(s.Width(s.Fill), s.MinHeight(70))
 			mygoUI.Checkbox(m.extras.playlistPublic, m.L("Public")).Disabled(!canPublic)
 			mygoUI.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
-				mygoUI.Show(func() bool { return m.extras.playlistEditID.Get() != "" }, func() {
+				mygoUI.Show(func() bool {
+					return m.extras.playlistEditID.Get() != "" && m.extras.playlistEditOwner.Get() != "" && m.extras.playlistEditOwner.Get() == m.loggedInUser()
+				}, func() {
 					mygoUI.Button(m.L("Delete Playlist")).OnClick(func() {
 						m.extras.playlistDeleteOpen.Set(true)
 						m.extras.playlistEditOpen.Set(false)
@@ -297,7 +334,12 @@ func (m *Model) playlistEditDialog() {
 				})
 				mygoUI.Spacer()
 				mygoUI.Button(m.L("Cancel")).OnClick(func() { m.extras.playlistEditOpen.Set(false) })
-				mygoUI.PrimaryButton(m.L("Save")).Disabled(func() bool { return strings.TrimSpace(m.extras.playlistName.Get()) == "" }).OnClick(m.savePlaylist)
+				mygoUI.PrimaryButton(m.L("Save")).Disabled(func() bool {
+					if strings.TrimSpace(m.extras.playlistName.Get()) == "" {
+						return true
+					}
+					return m.extras.playlistEditID.Get() != "" && (m.extras.playlistEditOwner.Get() == "" || m.extras.playlistEditOwner.Get() != m.loggedInUser())
+				}).OnClick(m.savePlaylist)
 			})
 		})
 	})
@@ -314,7 +356,7 @@ func (m *Model) playlistPickerDialog() {
 				func(playlist *mediaprovider.Playlist, _ mygoUI.ListRow) {
 					mygoUI.Row().Style(rowStyle).Children(func() {
 						mygoUI.Text(playlist.Name).Style(s.Grow(1), s.SingleLine(true))
-						mygoUI.Text(fmt.Sprintf("%d %s", playlist.TrackCount, m.L("Tracks"))).Style(mutedStyle)
+						mygoUI.Text(m.searchCountLabel("track", playlist.TrackCount)).Style(mutedStyle)
 					})
 				}).RowHeight(44).Select(m.extras.playlistPickerSelected).
 				OnActivate(func(*mediaprovider.Playlist) { m.confirmPlaylistPicker(false) }).

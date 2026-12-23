@@ -81,14 +81,7 @@ func (m *Model) playerNowPlayingCard() {
 				iconMenuButton(iconMoreVertical, m.L("Actions"), m.nowPlayingMenu)
 			})
 			mygoUI.Dynamic(func() {
-				item := m.nowPlaying.Get()
-				if item == nil {
-					return
-				}
-				meta := item.Metadata()
-				mygoUI.Row().Style(s.FontSize(fyneTextSize), s.Overflow(s.Clip)).Children(func() {
-					m.multiRouteLinks(meta.Artists, meta.ArtistIDs, "artist:")
-				})
+				m.mediaArtistLinks(m.nowPlaying.Get())
 			})
 			mygoUI.Dynamic(func() {
 				item := m.nowPlaying.Get()
@@ -106,6 +99,28 @@ func (m *Model) playerNowPlayingCard() {
 					} else if label != "" {
 						mygoUI.Text(label).Style(s.FontSize(fyneTextSize))
 					}
+				})
+			})
+			mygoUI.Show(func() bool {
+				return nowPlayingActionsVisible(m.nowPlaying.Get(), m.extras.settingsDisableFavorites.Get(), m.extras.settingsDisableRatings.Get(), m.canRate())
+			}, func() {
+				mygoUI.Row().Style(s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					mygoUI.Show(func() bool {
+						_, ok := m.nowPlaying.Get().(*mediaprovider.Track)
+						return ok && !m.extras.settingsDisableFavorites.Get()
+					}, func() {
+						dynamicIconButton(m.nowPlayingFavoriteIcon, m.L("Favorite"), m.toggleNowPlayingFavorite)
+					})
+					mygoUI.Show(func() bool {
+						_, ok := m.nowPlaying.Get().(*mediaprovider.Track)
+						return ok && m.canRate() && !m.extras.settingsDisableRatings.Get()
+					}, func() {
+						mygoUI.Dynamic(func() {
+							if track, ok := m.nowPlaying.Get().(*mediaprovider.Track); ok {
+								m.trackRatingControl(track)
+							}
+						})
+					})
 				})
 			})
 		})

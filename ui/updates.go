@@ -33,17 +33,50 @@ func (m *Model) checkForUpdates() {
 }
 
 func (m *Model) showUpdate(tag string) {
-	if tag == "" || tag == m.App.VersionTag() || tag == m.App.Config.Application.LastCheckedVersion {
+	if tag == "" || tag == m.App.VersionTag() {
 		return
 	}
 	m.extras.updateVersion.Set(tag)
 	m.extras.updateOpen.Set(true)
 }
 
-func (m *Model) skipUpdate() {
-	m.App.Config.Application.LastCheckedVersion = m.extras.updateVersion.Peek()
+func (m *Model) saveUpdateConfig() {
+	if m.saveConfigFile != nil {
+		m.saveConfigFile()
+		return
+	}
 	m.App.SaveConfigFile()
+}
+
+func (m *Model) handleUpdatedVersionFound(tag string) {
+	if tag == "" || tag == m.App.VersionTag() || tag == m.App.Config.Application.LastCheckedVersion {
+		return
+	}
+	m.App.Config.Application.LastCheckedVersion = tag
+	m.saveUpdateConfig()
+	m.showUpdate(tag)
+}
+
+func (m *Model) finishUpdate() {
+	if tag := m.extras.updateVersion.Peek(); tag != "" && tag != m.App.Config.Application.LastCheckedVersion {
+		m.App.Config.Application.LastCheckedVersion = tag
+		m.saveUpdateConfig()
+	}
 	m.extras.updateOpen.Set(false)
+}
+
+func (m *Model) skipUpdate() {
+	m.finishUpdate()
+}
+
+func (m *Model) laterUpdate() {
+	m.finishUpdate()
+}
+
+func (m *Model) releaseUpdate() {
+	url := m.App.UpdateChecker.LatestReleaseURL().String()
+	m.finishUpdate()
+	m.openExternal(url)
 }
 
 func (m *Model) maybeShowWhatsNew() {
@@ -68,11 +101,8 @@ func (m *Model) updateDialogs() {
 			}).Style(s.Width(s.Fill))
 			mygoUI.Row().Style(s.Justify(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
 				mygoUI.Button(m.L("Skip this version")).OnClick(m.skipUpdate)
-				mygoUI.Button(m.L("Later")).OnClick(func() { m.extras.updateOpen.Set(false) })
-				mygoUI.PrimaryButton(m.L("Go to release page")).OnClick(func() {
-					m.extras.updateOpen.Set(false)
-					m.openExternal(res.LatestReleaseURL)
-				})
+				mygoUI.Button(m.L("Later")).OnClick(m.laterUpdate)
+				mygoUI.PrimaryButton(m.L("Go to release page")).OnClick(m.releaseUpdate)
 			})
 		})
 	})

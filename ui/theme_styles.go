@@ -79,14 +79,43 @@ func (m *Model) applyUIScale() {
 	if m.ctx == nil {
 		return
 	}
+	if !m.uiScaleEffectInstalled {
+		m.uiScaleEffectInstalled = true
+		mygoUI.Effect(m.applyUIScaleValue)
+		return
+	}
+	m.applyUIScaleValue()
+}
+
+func (m *Model) monitorScale() float32 {
+	if m.scaleReader != nil {
+		return m.scaleReader()
+	}
+	if m.ctx == nil {
+		return 1
+	}
+	return m.ctx.Scale().Get()
+}
+
+func (m *Model) applyUIScaleValue() {
+	if m.ctx == nil {
+		return
+	}
+	zoom := float32(1)
 	switch m.App.Config.Application.UIScaleSize {
 	case "Smaller":
-		m.ctx.SetZoom(0.85)
+		zoom = 0.85
 	case "Larger":
-		m.ctx.SetZoom(1.1)
-	default:
-		m.ctx.SetZoom(1)
+		zoom = 1.1
 	}
+	if m.App.Config.Application.DisableDPIDetection {
+		// MyGo has no separate DPI-detection switch. Compensate the
+		// monitor scale so Scale*Zoom stays at the user's chosen UI scale.
+		if scale := m.monitorScale(); scale > 0 {
+			zoom /= scale
+		}
+	}
+	m.ctx.SetZoom(zoom)
 }
 
 func blendThemeColors(a, b s.Color, fractionA float32) s.Color {

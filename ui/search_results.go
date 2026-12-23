@@ -7,6 +7,10 @@ import (
 	"github.com/thenktor/discnegative/backend/mediaprovider"
 )
 
+func searchResultKey(result *mediaprovider.SearchResult) string {
+	return fmt.Sprintf("%d:%s", result.Type, result.ID)
+}
+
 func (m *Model) searchCountLabel(singular string, size int) string {
 	noun := m.L(singular)
 	if size != 1 {

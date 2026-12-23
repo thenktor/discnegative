@@ -14,10 +14,11 @@ import (
 // below preserves the existing translations without converting every key.
 type translator struct {
 	messages map[string]string
+	plurals  map[string]map[string]string
 }
 
 func newTranslator(configured string) *translator {
-	t := &translator{messages: make(map[string]string)}
+	t := &translator{messages: make(map[string]string), plurals: make(map[string]map[string]string)}
 	t.load("en")
 	language := configured
 	if language == "" || language == "auto" {
@@ -84,12 +85,14 @@ func (t *translator) load(language string) {
 		return
 	}
 	for key, raw := range messages {
-		// Most catalogs are simple key/string maps. A few existing plural
-		// entries are objects; skip those here instead of rejecting the
-		// entire catalog. The views currently use only simple labels.
 		var value string
 		if err := json.Unmarshal(raw, &value); err == nil {
 			t.messages[key] = value
+			continue
+		}
+		var forms map[string]string
+		if err := json.Unmarshal(raw, &forms); err == nil {
+			t.plurals[key] = forms
 		}
 	}
 }
@@ -97,6 +100,27 @@ func (t *translator) load(language string) {
 func (t *translator) L(text string) string {
 	if translated, ok := t.messages[text]; ok && translated != "" {
 		return translated
+	}
+	return text
+}
+
+func (t *translator) LPlural(key string, count int, values map[string]string) string {
+	forms := t.plurals[key]
+	form := "other"
+	if count == 1 {
+		if _, ok := forms["one"]; ok {
+			form = "one"
+		}
+	}
+	text := forms[form]
+	if text == "" {
+		text = forms["other"]
+	}
+	if text == "" {
+		return key
+	}
+	for name, value := range values {
+		text = strings.ReplaceAll(text, "{{."+name+"}}", value)
 	}
 	return text
 }

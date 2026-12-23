@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	mygoUI "github.com/egoist/mygo/ui"
+	"github.com/thenktor/discnegative/backend/mediaprovider"
 )
 
 func TestShortcutRoutesMatchToolbar(t *testing.T) {
@@ -25,6 +26,7 @@ func TestCmdFFocusesDetailPageSearch(t *testing.T) {
 	m.detailCoverID = mygoUI.NewSignal("")
 	m.extras.compactHeader = mygoUI.NewSignal(false)
 	m.extras.detailArtistImage = mygoUI.NewSignal[mygoUI.ImageSource](nil)
+	m.extras.detailPlaylist = mygoUI.NewSignal[*mediaprovider.Playlist](nil)
 	m.extras.pageQuery = mygoUI.NewSignal("")
 	tt := mygoUI.NewTester(func() {
 		m.detailHeader("playlist:1")

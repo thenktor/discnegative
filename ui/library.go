@@ -5,6 +5,7 @@ import (
 
 	mygoUI "github.com/egoist/mygo/ui"
 	"github.com/thenktor/discnegative/backend"
+	"github.com/thenktor/discnegative/res"
 )
 
 // finishServerConnection applies the saved library before the first route is
@@ -74,15 +75,26 @@ func (m *Model) selectLibrary(id string) {
 	}()
 }
 
-func (m *Model) libraryMenuButton() {
-	mygoUI.Show(m.connected, func() {
-		mygoUI.MenuButton(m.L("Select Library"), func(menu *mygoUI.Menu) {
-			selected := m.extras.selectedLibrary.Peek()
-			menu.Item(m.L("All Libraries")).Radio(selected == "").OnClick(func() { m.selectLibrary("") })
-			for _, library := range m.extras.libraries.Peek() {
-				library := library
-				menu.Item(library.Name).Radio(selected == library.ID).OnClick(func() { m.selectLibrary(library.ID) })
-			}
-		})
-	})
+func (m *Model) preferencesMenuButton() {
+	iconMenuButton(iconSettings, m.L("Settings"), m.preferencesMenu)
+}
+
+func (m *Model) preferencesMenu(menu *mygoUI.Menu) {
+	menu.Item(m.L("Log Out")).OnClick(func() { m.App.ServerManager.Logout(true) })
+	menu.Item(m.L("Switch Servers")).OnClick(func() { m.App.ServerManager.Logout(false) })
+	menu.Submenu(m.L("Select Library"), m.libraryMenuItems)
+	menu.Item(m.L("Rescan Library")).OnClick(m.rescanLibrary)
+	menu.Separator()
+	menu.Item(m.L("Check for Updates")).OnClick(m.checkForUpdates)
+	menu.Item(m.L("Settings") + "…").OnClick(func() { m.navigate(routeSettings) })
+	menu.Item(m.L("About") + " " + res.DisplayName + "…").OnClick(func() { m.aboutOpen.Set(true) })
+}
+
+func (m *Model) libraryMenuItems(menu *mygoUI.Menu) {
+	selected := m.extras.selectedLibrary.Peek()
+	menu.Item(m.L("All Libraries")).Radio(selected == "").OnClick(func() { m.selectLibrary("") })
+	for _, library := range m.extras.libraries.Peek() {
+		library := library
+		menu.Item(library.Name).Radio(selected == library.ID).OnClick(func() { m.selectLibrary(library.ID) })
+	}
 }

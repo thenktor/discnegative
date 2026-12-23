@@ -10,11 +10,11 @@ import (
 
 const nowPlayingCardGap = 12
 
-func nowPlayingActionsVisible(item mediaprovider.MediaItem, disableFavorites, disableRatings bool) bool {
+func nowPlayingActionsVisible(item mediaprovider.MediaItem, disableFavorites, disableRatings, canRate bool) bool {
 	if _, ok := item.(*mediaprovider.Track); !ok {
 		return false
 	}
-	return !disableFavorites || !disableRatings
+	return !disableFavorites || (!disableRatings && canRate)
 }
 
 func (m *Model) nowPlayingCoverCard() {
@@ -57,10 +57,7 @@ func (m *Model) nowPlayingCoverCard() {
 			Style(s.Width(sideLength), s.AlignSelf(s.Center), s.FontSize(fyneSubSubHeadingSize), s.Overflow(s.Clip)).
 			Children(func() {
 				mygoUI.Dynamic(func() {
-					if item := m.nowPlaying.Get(); item != nil {
-						meta := item.Metadata()
-						m.multiRouteLinks(meta.Artists, meta.ArtistIDs, "artist:", s.SingleLine(true))
-					}
+					m.mediaArtistLinks(m.nowPlaying.Get())
 				})
 			})
 		album = mygoUI.Row().Label("now-playing-album").
@@ -86,7 +83,7 @@ func (m *Model) nowPlayingCoverCard() {
 			})
 		actions = mygoUI.Row().Label("now-playing-actions").
 			Hidden(func() bool {
-				return !nowPlayingActionsVisible(m.nowPlaying.Get(), m.extras.settingsDisableFavorites.Get(), m.extras.settingsDisableRatings.Get())
+				return !nowPlayingActionsVisible(m.nowPlaying.Get(), m.extras.settingsDisableFavorites.Get(), m.extras.settingsDisableRatings.Get(), m.canRate())
 			}).
 			Style(s.Width(sideLength), s.AlignSelf(s.Center), s.Justify(s.Center), s.Gap(8), s.Align(s.Center), s.Overflow(s.Clip)).
 			Children(func() {
@@ -100,9 +97,13 @@ func (m *Model) nowPlayingCoverCard() {
 				mygoUI.Show(func() bool {
 					item := m.nowPlaying.Get()
 					_, ok := item.(*mediaprovider.Track)
-					return ok && !m.extras.settingsDisableRatings.Get()
+					return ok && !m.extras.settingsDisableRatings.Get() && m.canRate()
 				}, func() {
-					m.nowPlayingRatingMenu()
+					mygoUI.Dynamic(func() {
+						if track, ok := m.nowPlaying.Get().(*mediaprovider.Track); ok {
+							m.trackRatingControl(track)
+						}
+					})
 				})
 			})
 	})
@@ -116,7 +117,7 @@ func (m *Model) nowPlayingCoverCard() {
 			{title, true},
 			{artist, item != nil},
 			{album, item != nil},
-			{actions, nowPlayingActionsVisible(item, m.extras.settingsDisableFavorites.Peek(), m.extras.settingsDisableRatings.Peek())},
+			{actions, nowPlayingActionsVisible(item, m.extras.settingsDisableFavorites.Peek(), m.extras.settingsDisableRatings.Peek(), m.canRate())},
 		}
 		captionsHeight := float32(0)
 		visible := 0
@@ -166,35 +167,14 @@ func (m *Model) nowPlayingMenu(menu *mygoUI.Menu) {
 			m.showTrackInfo(track)
 		}
 	})
-	menu.Item(m.L("Share") + "…").OnClick(func() {
-		if item := m.nowPlaying.Peek(); item != nil {
-			m.showShare(item.Metadata().ID)
+	if item := m.nowPlaying.Peek(); item != nil {
+		kind := "track"
+		if _, ok := item.(*mediaprovider.RadioStation); ok {
+			kind = "radio"
 		}
-	})
+		m.addShareMenuItem(menu, item.Metadata().ID, kind)
+	}
 	if track := m.currentTrack(); track != nil {
 		menu.Item(m.L("Play song radio")).OnClick(func() { m.playSongRadio(track) })
 	}
-}
-
-func (m *Model) nowPlayingRatingMenu() {
-	mygoUI.MenuButton("", func(menu *mygoUI.Menu) {
-		for rating := 0; rating <= 5; rating++ {
-			rating := rating
-			menu.Item(fmt.Sprintf("%d", rating)).OnClick(func() {
-				if track := m.currentTrack(); track != nil {
-					m.setTrackRating([]*mediaprovider.Track{track}, rating)
-				}
-			})
-		}
-	}).Label(m.L("Set rating")).Tooltip(m.L("Set rating")).Children(func() {
-		mygoUI.Dynamic(func() {
-			item := m.nowPlaying.Get()
-			track, _ := item.(*mediaprovider.Track)
-			if track != nil && track.Rating > 0 {
-				ratingIndicator(track.Rating)
-			} else {
-				iconIndicator(iconStarOutline, 20)
-			}
-		})
-	})
 }

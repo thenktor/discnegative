@@ -191,14 +191,13 @@ func applicationMenu(model *appUI.Model, window *mygo.Window) *mygo.Menu {
 	})
 }
 
-func adjustVolume(model *appUI.Model, delta int) {
-	volume := model.App.PlaybackManager.Volume() + delta
-	if volume < 0 {
-		volume = 0
-	} else if volume > 100 {
-		volume = 100
-	}
-	model.App.PlaybackManager.SetVolume(volume)
+func relativeVolume(volume int, factor float64) int {
+	volume += int(float64(volume) * factor)
+	return min(100, max(0, volume))
+}
+
+func adjustVolume(model *appUI.Model, factor float64) {
+	model.App.PlaybackManager.SetVolume(relativeVolume(model.App.PlaybackManager.Volume(), factor))
 }
 
 type dockVisibility interface {
@@ -231,21 +230,21 @@ func hideAppWindow(window *mygo.Window, closeToTray bool) {
 
 func trayMenu(model *appUI.Model, window *mygo.Window, getTray func() *mygo.Tray) *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "Show " + res.DisplayName, Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: model.L("Show") + " " + res.DisplayName, Click: func(*mygo.MenuItem, *mygo.Window) {
 			showAppWindow(window, model.App.Config.Application.CloseToSystemTray && getTray() != nil)
 			window.Focus()
 		}},
-		{Label: "Hide", Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: model.L("Hide"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			hideAppWindow(window, model.App.Config.Application.CloseToSystemTray && getTray() != nil)
 		}},
 		mygo.Separator(),
-		{Label: "Play/Pause", Click: func(*mygo.MenuItem, *mygo.Window) { model.App.PlaybackManager.PlayPause() }},
-		{Label: "Previous", Click: func(*mygo.MenuItem, *mygo.Window) { model.App.PlaybackManager.SeekBackOrPrevious() }},
-		{Label: "Next", Click: func(*mygo.MenuItem, *mygo.Window) { model.App.PlaybackManager.SeekNext() }},
-		{Label: "Volume +10%", Click: func(*mygo.MenuItem, *mygo.Window) { adjustVolume(model, 10) }},
-		{Label: "Volume -10%", Click: func(*mygo.MenuItem, *mygo.Window) { adjustVolume(model, -10) }},
+		{Label: model.L("Play") + "/" + model.L("Pause"), Click: func(*mygo.MenuItem, *mygo.Window) { model.App.PlaybackManager.PlayPause() }},
+		{Label: model.L("Previous"), Click: func(*mygo.MenuItem, *mygo.Window) { model.App.PlaybackManager.SeekBackOrPrevious() }},
+		{Label: model.L("Next"), Click: func(*mygo.MenuItem, *mygo.Window) { model.App.PlaybackManager.SeekNext() }},
+		{Label: model.L("Volume") + " +10%", Click: func(*mygo.MenuItem, *mygo.Window) { adjustVolume(model, 0.1) }},
+		{Label: model.L("Volume") + " -10%", Click: func(*mygo.MenuItem, *mygo.Window) { adjustVolume(model, -0.1) }},
 		mygo.Separator(),
-		{Label: "Quit " + res.DisplayName, Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: model.L("Quit") + " " + res.DisplayName, Click: func(*mygo.MenuItem, *mygo.Window) {
 			if tray := getTray(); tray != nil {
 				tray.SetVisible(false)
 			}

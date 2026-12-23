@@ -21,6 +21,11 @@ func (m *Model) detailByline(route string) {
 		case "artist":
 			m.artistByline(m.extras.detailArtist.Peek())
 			return
+		case "playlist":
+			if playlist := m.extras.detailPlaylist.Get(); playlist != nil {
+				m.playlistByline(playlist)
+				return
+			}
 		}
 		mygoUI.Text(m.detailSubtitle.Get()).Style(mutedStyle, s.Width(s.Fill))
 	})
@@ -40,6 +45,24 @@ func (m *Model) albumByline(album *mediaprovider.Album) {
 			})
 		}
 		mygoUI.Text(m.formatAlbumMisc(album)).Style(mutedStyle)
+	})
+}
+
+func (m *Model) playlistByline(playlist *mediaprovider.Playlist) {
+	mygoUI.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		if playlist.Description != "" {
+			mygoUI.Text(playlist.Description).Style(mutedStyle, s.Width(s.Fill))
+		}
+		visibility := "Private playlist by"
+		if playlist.Public {
+			visibility = "Public playlist by"
+		}
+		mygoUI.Text(fmt.Sprintf("%s %s", m.L(visibility), playlist.Owner)).Style(mutedStyle)
+		duration := m.formatTotalTime(playlist.Duration.Seconds())
+		if duration == "" {
+			duration = formatDuration(playlist.Duration.Seconds())
+		}
+		mygoUI.Text(fmt.Sprintf("%s, %s", m.searchCountLabel("track", playlist.TrackCount), duration)).Style(mutedStyle)
 	})
 }
 
@@ -158,7 +181,7 @@ func (m *Model) artistByline(artist *mediaprovider.Artist) {
 				mygoUI.Text(m.L("None")).Style(mutedStyle)
 				return
 			}
-			count := min(4, len(similar))
+			count := len(similar)
 			names := make([]string, count)
 			ids := make([]string, count)
 			for i := 0; i < count; i++ {

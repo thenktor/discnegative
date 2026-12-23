@@ -27,36 +27,45 @@ type pageState struct {
 	radios    []*mediaprovider.RadioStation
 	results   []*mediaprovider.SearchResult
 
-	detailTitle       string
-	detailSubtitle    string
-	detailCoverID     string
-	detailKind        string
-	detailAlbum       *mediaprovider.Album
-	detailArtist      *mediaprovider.Artist
-	detailPlaylist    *mediaprovider.Playlist
-	detailArtistInfo  *mediaprovider.ArtistInfo
-	detailArtistImage mygoUI.ImageSource
-	detailFavorite    bool
-	topTracks         []*mediaprovider.Track
-	related           []mediaprovider.MediaItem
-	currentLyric      int
-	tab               int
-	query             string
-	albumSort         string
-	artistSort        string
-	discographySort   string
-	trackSort         string
-	filterGenre       string
-	filterMinYear     string
-	filterMaxYear     string
-	filterFav         string
-	viewMode          string
-	cardSize          float32
-	showYears         bool
-	showFavoriteYears bool
-	compact           bool
-	columns           []string
-	partial           bool
+	detailTitle          string
+	detailSubtitle       string
+	detailCoverID        string
+	detailKind           string
+	detailAlbum          *mediaprovider.Album
+	detailArtist         *mediaprovider.Artist
+	detailPlaylist       *mediaprovider.Playlist
+	detailArtistInfo     *mediaprovider.ArtistInfo
+	detailArtistImage    mygoUI.ImageSource
+	detailFavorite       bool
+	topTracks            []*mediaprovider.Track
+	related              []mediaprovider.MediaItem
+	currentLyric         int
+	tab                  int
+	query                string
+	albumSort            string
+	artistSort           string
+	discographySort      string
+	trackSort            string
+	genreSort            string
+	playlistSort         string
+	filterGenres         []string
+	filterMinYear        string
+	filterMaxYear        string
+	filterFav            string
+	viewMode             string
+	cardSize             float32
+	showYears            bool
+	showFavoriteYears    bool
+	compact              bool
+	columns              []string
+	partial              bool
+	collapsedAlbumGroups map[string]bool
+	searchBase           *pageState
+}
+
+type infoLink struct {
+	Label string
+	URL   string
 }
 
 // modelExtras contains state added during the feature-parity migration. It
@@ -75,18 +84,19 @@ type modelExtras struct {
 	detailArtistImage *mygoUI.Signal[mygoUI.ImageSource]
 	detailFavorite    *mygoUI.Signal[bool]
 
-	trackSelection    *mygoUI.Set[string]
-	albumSelection    *mygoUI.Set[string]
-	artistSelection   *mygoUI.Set[string]
-	playlistSelection *mygoUI.Set[string]
-	queueSelection    *mygoUI.Set[int]
-	relatedSelection  *mygoUI.Set[int]
-	trackListElement  *mygoUI.ListElement[*mediaprovider.Track, string]
-	queueListElement  *mygoUI.ListElement[queueItem, int]
-	lyricsListElement *mygoUI.ListElement[lyricLineItem, int]
-	queueScroll       *mygoUI.ScrollState
-	relatedScroll     *mygoUI.ScrollState
-	lyricsScroll      *mygoUI.ScrollState
+	trackSelection       *mygoUI.Set[string]
+	albumSelection       *mygoUI.Set[string]
+	collapsedAlbumGroups *mygoUI.Set[string]
+	artistSelection      *mygoUI.Set[string]
+	playlistSelection    *mygoUI.Set[string]
+	queueSelection       *mygoUI.Set[int]
+	relatedSelection     *mygoUI.Set[int]
+	trackListElement     *mygoUI.ListElement[*mediaprovider.Track, string]
+	queueListElement     *mygoUI.ListElement[queueItem, int]
+	lyricsListElement    *mygoUI.ListElement[lyricLineItem, int]
+	queueScroll          *mygoUI.ScrollState
+	relatedScroll        *mygoUI.ScrollState
+	lyricsScroll         *mygoUI.ScrollState
 
 	related           *mygoUI.Signal[[]mediaprovider.MediaItem]
 	playbackState     *mygoUI.Signal[int]
@@ -98,6 +108,8 @@ type modelExtras struct {
 	blankingRelease   func()
 
 	infoOpen     *mygoUI.Signal[bool]
+	infoTrack    *mygoUI.Signal[*mediaprovider.Track]
+	infoLinks    *mygoUI.Signal[[]infoLink]
 	infoTitle    *mygoUI.Signal[string]
 	infoBody     *mygoUI.Signal[string]
 	infoCoverID  *mygoUI.Signal[string]
@@ -108,6 +120,7 @@ type modelExtras struct {
 
 	playlistEditOpen    *mygoUI.Signal[bool]
 	playlistEditID      *mygoUI.Signal[string]
+	playlistEditOwner   *mygoUI.Signal[string]
 	playlistName        *mygoUI.Signal[string]
 	playlistDescription *mygoUI.Signal[string]
 	playlistPublic      *mygoUI.Signal[bool]
@@ -133,6 +146,7 @@ type modelExtras struct {
 	quickOpen       *mygoUI.Signal[bool]
 	quickQuery      *mygoUI.Signal[string]
 	quickResults    *mygoUI.Signal[[]*mediaprovider.SearchResult]
+	quickSelected   *mygoUI.Signal[string]
 	quickGeneration int
 	pageQuery       *mygoUI.Signal[string]
 	pageSearchTimer *time.Timer
@@ -141,19 +155,22 @@ type modelExtras struct {
 	columnsOpen     *mygoUI.Signal[bool]
 	topTracks       *mygoUI.Signal[[]*mediaprovider.Track]
 
-	viewMode        *mygoUI.Signal[string]
-	cardSize        *mygoUI.Signal[float32]
-	cardSizeSlider  *mygoUI.Signal[float64]
-	compactHeader   *mygoUI.Signal[bool]
-	columns         *mygoUI.Signal[[]string]
-	albumSort       *mygoUI.Signal[string]
-	artistSort      *mygoUI.Signal[string]
-	discographySort *mygoUI.Signal[string]
-	trackSort       *mygoUI.Signal[string]
-	filterGenre     *mygoUI.Signal[string]
-	filterMinYear   *mygoUI.Signal[string]
-	filterMaxYear   *mygoUI.Signal[string]
-	filterFavorites *mygoUI.Signal[string]
+	viewMode         *mygoUI.Signal[string]
+	cardSize         *mygoUI.Signal[float32]
+	cardSizeSlider   *mygoUI.Signal[float64]
+	compactHeader    *mygoUI.Signal[bool]
+	columns          *mygoUI.Signal[[]string]
+	albumSort        *mygoUI.Signal[string]
+	artistSort       *mygoUI.Signal[string]
+	discographySort  *mygoUI.Signal[string]
+	trackSort        *mygoUI.Signal[string]
+	genreSort        *mygoUI.Signal[string]
+	playlistSort     *mygoUI.Signal[string]
+	filterGenres     *mygoUI.Signal[[]string]
+	filterGenreQuery *mygoUI.Signal[string]
+	filterMinYear    *mygoUI.Signal[string]
+	filterMaxYear    *mygoUI.Signal[string]
+	filterFavorites  *mygoUI.Signal[string]
 
 	audioDevices       *mygoUI.Signal[[]string]
 	audioDevicesLoaded bool
@@ -161,6 +178,7 @@ type modelExtras struct {
 	settingsThemeFile             *mygoUI.Signal[string]
 	settingsRoundedCorners        *mygoUI.Signal[bool]
 	settingsUIScale               *mygoUI.Signal[string]
+	settingsDisableDPI            *mygoUI.Signal[bool]
 	settingsLanguage              *mygoUI.Signal[string]
 	settingsFontNormal            *mygoUI.Signal[string]
 	settingsFontBold              *mygoUI.Signal[string]
@@ -186,23 +204,24 @@ type modelExtras struct {
 	settingsDisableFavorites      *mygoUI.Signal[bool]
 	settingsDisableRatings        *mygoUI.Signal[bool]
 
-	settingsAudioDevice     *mygoUI.Signal[string]
-	settingsExclusive       *mygoUI.Signal[bool]
-	settingsPauseFade       *mygoUI.Signal[bool]
-	settingsInMemoryCache   *mygoUI.Signal[string]
-	settingsForceRaw        *mygoUI.Signal[bool]
-	settingsTranscode       *mygoUI.Signal[bool]
-	settingsCodec           *mygoUI.Signal[string]
-	settingsMaxBitrate      *mygoUI.Signal[string]
-	settingsReplayGain      *mygoUI.Signal[string]
-	settingsPreamp          *mygoUI.Signal[string]
-	settingsFallbackGain    *mygoUI.Signal[string]
-	settingsPreventClip     *mygoUI.Signal[bool]
-	settingsScrobble        *mygoUI.Signal[bool]
-	settingsScrobbleTime    *mygoUI.Signal[string]
-	settingsScrobblePercent *mygoUI.Signal[string]
-	settingsSkipOneStar     *mygoUI.Signal[bool]
-	settingsSkipKeyword     *mygoUI.Signal[string]
+	settingsAudioDevice         *mygoUI.Signal[string]
+	settingsExclusive           *mygoUI.Signal[bool]
+	settingsPauseFade           *mygoUI.Signal[bool]
+	settingsInMemoryCache       *mygoUI.Signal[string]
+	settingsForceRaw            *mygoUI.Signal[bool]
+	settingsTranscode           *mygoUI.Signal[bool]
+	settingsCodec               *mygoUI.Signal[string]
+	settingsMaxBitrate          *mygoUI.Signal[string]
+	settingsReplayGain          *mygoUI.Signal[string]
+	settingsPreamp              *mygoUI.Signal[string]
+	settingsFallbackGain        *mygoUI.Signal[string]
+	settingsPreventClip         *mygoUI.Signal[bool]
+	settingsScrobble            *mygoUI.Signal[bool]
+	settingsScrobbleTime        *mygoUI.Signal[string]
+	settingsScrobbleTimeEnabled *mygoUI.Signal[bool]
+	settingsScrobblePercent     *mygoUI.Signal[string]
+	settingsSkipOneStar         *mygoUI.Signal[bool]
+	settingsSkipKeyword         *mygoUI.Signal[string]
 }
 
 func (m *Model) initExtras() {
@@ -210,7 +229,7 @@ func (m *Model) initExtras() {
 	cfg := app.Config
 	columns := append([]string(nil), cfg.TracksPage.TracklistColumns...)
 	if len(columns) == 0 {
-		columns = []string{"Artist", "Album", "Time", "Plays", "Favorite", "Rating"}
+		columns = []string{"Artist", "Album", "Time", "Favorite", "Rating", "Plays"}
 	}
 	cardSize := cfg.GridView.CardSize
 	if cardSize <= 0 {
@@ -241,6 +260,7 @@ func (m *Model) initExtras() {
 		detailFavorite:                mygoUI.NewSignal(false),
 		trackSelection:                mygoUI.NewSet[string](),
 		albumSelection:                mygoUI.NewSet[string](),
+		collapsedAlbumGroups:          mygoUI.NewSet[string](),
 		artistSelection:               mygoUI.NewSet[string](),
 		playlistSelection:             mygoUI.NewSet[string](),
 		queueSelection:                mygoUI.NewSet[int](),
@@ -254,6 +274,8 @@ func (m *Model) initExtras() {
 		lastVolume:                    mygoUI.NewSignal(lastVolume),
 		endless:                       mygoUI.NewSignal(app.PlaybackManager.IsEndlessPlay()),
 		infoOpen:                      mygoUI.NewSignal(false),
+		infoTrack:                     mygoUI.NewSignal[*mediaprovider.Track](nil),
+		infoLinks:                     mygoUI.NewSignalFunc([]infoLink(nil), nil),
 		infoTitle:                     mygoUI.NewSignal(""),
 		infoBody:                      mygoUI.NewSignal(""),
 		infoCoverID:                   mygoUI.NewSignal(""),
@@ -263,6 +285,7 @@ func (m *Model) initExtras() {
 		infoKind:                      mygoUI.NewSignal(""),
 		playlistEditOpen:              mygoUI.NewSignal(false),
 		playlistEditID:                mygoUI.NewSignal(""),
+		playlistEditOwner:             mygoUI.NewSignal(""),
 		playlistName:                  mygoUI.NewSignal(""),
 		playlistDescription:           mygoUI.NewSignal(""),
 		playlistPublic:                mygoUI.NewSignal(false),
@@ -283,6 +306,7 @@ func (m *Model) initExtras() {
 		quickOpen:                     mygoUI.NewSignal(false),
 		quickQuery:                    mygoUI.NewSignal(""),
 		quickResults:                  mygoUI.NewSignalFunc([]*mediaprovider.SearchResult(nil), nil),
+		quickSelected:                 mygoUI.NewSignal(""),
 		pageQuery:                     mygoUI.NewSignal(""),
 		filterOpen:                    mygoUI.NewSignal(false),
 		columnsOpen:                   mygoUI.NewSignal(false),
@@ -296,7 +320,10 @@ func (m *Model) initExtras() {
 		artistSort:                    mygoUI.NewSignal(cfg.ArtistsPage.SortOrder),
 		discographySort:               mygoUI.NewSignal(discographySort),
 		trackSort:                     mygoUI.NewSignal(""),
-		filterGenre:                   mygoUI.NewSignal(""),
+		genreSort:                     mygoUI.NewSignal(""),
+		playlistSort:                  mygoUI.NewSignal(""),
+		filterGenres:                  mygoUI.NewSignalFunc([]string(nil), nil),
+		filterGenreQuery:              mygoUI.NewSignal(""),
 		filterMinYear:                 mygoUI.NewSignal(""),
 		filterMaxYear:                 mygoUI.NewSignal(""),
 		filterFavorites:               mygoUI.NewSignal("all"),
@@ -304,6 +331,7 @@ func (m *Model) initExtras() {
 		settingsThemeFile:             mygoUI.NewSignal(cfg.Theme.ThemeFile),
 		settingsRoundedCorners:        mygoUI.NewSignal(cfg.Theme.UseRoundedImageCorners),
 		settingsUIScale:               mygoUI.NewSignal(cfg.Application.UIScaleSize),
+		settingsDisableDPI:            mygoUI.NewSignal(cfg.Application.DisableDPIDetection),
 		settingsLanguage:              mygoUI.NewSignal(cfg.Application.Language),
 		settingsFontNormal:            mygoUI.NewSignal(cfg.Application.FontNormalTTF),
 		settingsFontBold:              mygoUI.NewSignal(cfg.Application.FontBoldTTF),
@@ -341,7 +369,8 @@ func (m *Model) initExtras() {
 		settingsFallbackGain:          mygoUI.NewSignal(strconv.FormatFloat(cfg.ReplayGain.FallbackGainDB, 'g', -1, 64)),
 		settingsPreventClip:           mygoUI.NewSignal(cfg.ReplayGain.PreventClipping),
 		settingsScrobble:              mygoUI.NewSignal(cfg.Scrobbling.Enabled),
-		settingsScrobbleTime:          mygoUI.NewSignal(strconv.Itoa(cfg.Scrobbling.ThresholdTimeSeconds)),
+		settingsScrobbleTime:          mygoUI.NewSignal(scrobbleTimeSetting(cfg.Scrobbling.ThresholdTimeSeconds)),
+		settingsScrobbleTimeEnabled:   mygoUI.NewSignal(cfg.Scrobbling.ThresholdTimeSeconds >= 0),
 		settingsScrobblePercent:       mygoUI.NewSignal(strconv.Itoa(cfg.Scrobbling.ThresholdPercent)),
 		settingsSkipOneStar:           mygoUI.NewSignal(cfg.Playback.SkipOneStarWhenShuffling),
 		settingsSkipKeyword:           mygoUI.NewSignal(cfg.Playback.SkipKeywordWhenShuffling),

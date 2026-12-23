@@ -27,6 +27,28 @@ func nowPlayingInitialViewSetting(initialView string) string {
 	return "Lyrics"
 }
 
+func favoritesInitialTab(initialView string) int {
+	switch initialView {
+	case "Artists":
+		return 1
+	case "Songs", "Tracks":
+		return 2
+	default:
+		return 0
+	}
+}
+
+func favoritesInitialView(tab int) string {
+	switch tab {
+	case 1:
+		return "Artists"
+	case 2:
+		return "Songs"
+	default:
+		return "Albums"
+	}
+}
+
 func (m *Model) routeShown(route string) {
 	state := m.pageState(route)
 	if route != routeNowPlaying {
@@ -35,14 +57,7 @@ func (m *Model) routeShown(route string) {
 			kind, _, _ := strings.Cut(route, ":")
 			switch kind {
 			case routeFavorites:
-				switch m.App.Config.FavoritesPage.InitialView {
-				case "Albums":
-					m.detailTab.Set(1)
-				case "Artists":
-					m.detailTab.Set(2)
-				default:
-					m.detailTab.Set(0)
-				}
+				m.detailTab.Set(favoritesInitialTab(m.App.Config.FavoritesPage.InitialView))
 			case routePlaylists:
 				mode := strings.ToLower(m.App.Config.PlaylistsPage.InitialView)
 				if mode == "" {
@@ -82,14 +97,7 @@ func (m *Model) rememberRouteTab(route string) {
 	kind, _, _ := strings.Cut(route, ":")
 	switch kind {
 	case routeFavorites:
-		switch tab {
-		case 1:
-			m.App.Config.FavoritesPage.InitialView = "Albums"
-		case 2:
-			m.App.Config.FavoritesPage.InitialView = "Artists"
-		default:
-			m.App.Config.FavoritesPage.InitialView = "Tracks"
-		}
+		m.App.Config.FavoritesPage.InitialView = favoritesInitialView(tab)
 	case "artist":
 		switch tab {
 		case 1:
@@ -109,6 +117,16 @@ func (m *Model) rememberRouteTab(route string) {
 	}
 	m.App.SaveConfigFile()
 	m.rememberPageControls(route)
+}
+
+func (m *Model) favoritesTabChanged(route string) {
+	m.rememberRouteTab(route)
+	state := m.pageState(route)
+	state.loaded = false
+	state.searchBase = nil
+	state.scroll = mygoUI.NewScrollState()
+	m.clearRouteContent()
+	m.loadRoute(route)
 }
 
 func (m *Model) updateScreenBlanking() {

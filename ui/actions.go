@@ -202,14 +202,14 @@ func (m *Model) trackMenu(menu *mygoUI.Menu, track *mediaprovider.Track) {
 	menu.Item(m.L("Play song radio")).OnClick(func() { m.playSongRadio(track) })
 	menu.Separator()
 	menu.Item(m.L("Add to playlist") + "…").OnClick(func() { m.openPlaylistPicker(trackIDs(tracks)) })
-	menu.Item(m.L("Show info") + "…").OnClick(func() { m.showTrackInfo(track) })
-	menu.Item(m.L("Share") + "…").OnClick(func() { m.showShare(track.ID) })
+	menu.Item(m.L("Show info") + "…").Disabled(len(tracks) != 1).OnClick(func() { m.showTrackInfo(track) })
+	m.addShareMenuItem(menu, track.ID, "track", len(tracks) != 1)
 	menu.Separator()
 	if !m.extras.settingsDisableFavorites.Peek() {
 		menu.Item(m.L("Set favorite")).OnClick(func() { m.setTrackFavorite(tracks, true) })
 		menu.Item(m.L("Unset favorite")).OnClick(func() { m.setTrackFavorite(tracks, false) })
 	}
-	if !m.extras.settingsDisableRatings.Peek() {
+	if !m.extras.settingsDisableRatings.Peek() && m.canRate() {
 		menu.Submenu(m.L("Set rating"), func(sub *mygoUI.Menu) {
 			for rating := 0; rating <= 5; rating++ {
 				rating := rating
@@ -244,7 +244,7 @@ func (m *Model) albumMenu(menu *mygoUI.Menu, album *mediaprovider.Album) {
 	menu.Separator()
 	menu.Item(m.L("Add to playlist") + "…").OnClick(func() { m.openAlbumPlaylistPicker(album.ID) })
 	menu.Item(m.L("Show info") + "…").OnClick(func() { m.showAlbumInfo(album) })
-	menu.Item(m.L("Share") + "…").OnClick(func() { m.showShare(album.ID) })
+	m.addShareMenuItem(menu, album.ID, "album")
 	if !m.extras.settingsDisableFavorites.Peek() {
 		menu.Separator()
 		menu.Item(m.L("Set favorite")).OnClick(func() { m.setMediaFavorite("album", album.ID, true) })
@@ -261,7 +261,7 @@ func (m *Model) artistMenu(menu *mygoUI.Menu, artist *mediaprovider.Artist) {
 	menu.Separator()
 	menu.Item(m.L("Add to playlist") + "…").OnClick(func() { m.openArtistPlaylistPicker(artist.ID) })
 	menu.Item(m.L("Show info") + "…").OnClick(func() { m.showArtistInfo(artist) })
-	menu.Item(m.L("Share") + "…").OnClick(func() { m.showShare(artist.ID) })
+	m.addShareMenuItem(menu, artist.ID, "artist")
 	if !m.extras.settingsDisableFavorites.Peek() {
 		menu.Separator()
 		menu.Item(m.L("Set favorite")).OnClick(func() { m.setMediaFavorite("artist", artist.ID, true) })
@@ -282,10 +282,14 @@ func (m *Model) playlistMenu(menu *mygoUI.Menu, playlist *mediaprovider.Playlist
 	})
 	menu.Separator()
 	menu.Item(m.L("Add to playlist") + "…").OnClick(func() { m.openPlaylistPlaylistPicker(playlist.ID) })
-	menu.Item(m.L("Edit")).OnClick(func() { m.editPlaylist(playlist) })
-	menu.Item(m.L("Share") + "…").OnClick(func() { m.showShare(playlist.ID) })
-	menu.Separator()
-	menu.Item(m.L("Delete Playlist")).Danger().OnClick(func() { m.confirmDeletePlaylist(playlist) })
+	if m.canEditPlaylist(playlist) {
+		menu.Item(m.L("Edit")).OnClick(func() { m.editPlaylist(playlist) })
+	}
+	m.addShareMenuItem(menu, playlist.ID, "playlist")
+	if m.canEditPlaylist(playlist) {
+		menu.Separator()
+		menu.Item(m.L("Delete Playlist")).Danger().OnClick(func() { m.confirmDeletePlaylist(playlist) })
+	}
 }
 
 func (m *Model) searchResultMenu(menu *mygoUI.Menu, result *mediaprovider.SearchResult) {
@@ -304,7 +308,7 @@ func (m *Model) searchResultMenu(menu *mygoUI.Menu, result *mediaprovider.Search
 		m.radioMenu(menu, item)
 	default:
 		menu.Item(m.L("Play")).OnClick(func() { m.openSearchResult(result) })
-		menu.Item(m.L("Share") + "…").OnClick(func() { m.showShare(result.ID) })
+		m.addShareMenuItem(menu, result.ID, "other")
 	}
 }
 

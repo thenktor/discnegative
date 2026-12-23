@@ -44,7 +44,7 @@ func (m *Model) albumGridSized(items *mygoUI.Signal[[]*mediaprovider.Album], siz
 		OnActivate(func(album *mediaprovider.Album) { m.navigate("album:" + album.ID) }).
 		ItemLabel(func(album *mediaprovider.Album) string { return album.Name }).
 		Label(m.L("Albums")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-	grid.Children(func() { mygoUI.Text(m.L("No albums found")).Style(s.Padding(20), mutedStyle) })
+	grid.Children(func() { m.emptyCollectionMessage(m.L("No albums found")) })
 	state := m.pageState(m.route.Peek()).scroll
 	grid.TrackScroll(state)
 	m.watchLoadMore(state)
@@ -65,7 +65,7 @@ func (m *Model) albumList(items *mygoUI.Signal[[]*mediaprovider.Album]) {
 				mygoUI.Show(func() bool { return m.showAlbumYears() && album.YearOrZero() > 0 }, func() {
 					mygoUI.Text(fmt.Sprintf("%d", album.YearOrZero())).Style(s.TextColor(s.Palette.Text), s.FontSize(fyneSuffixSize))
 				})
-				mygoUI.Text(fmt.Sprintf("%d %s", album.TrackCount, m.L("Tracks"))).Style(mutedStyle)
+				mygoUI.Text(m.searchCountLabel("track", album.TrackCount)).Style(mutedStyle)
 				iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.albumMenu(menu, album) })
 			})
 		}).RowHeight(64).
@@ -74,7 +74,7 @@ func (m *Model) albumList(items *mygoUI.Signal[[]*mediaprovider.Album]) {
 		RowLabel(func(album *mediaprovider.Album) string { return album.Name }).
 		NearEnd(20).EndReached(func(int) { m.loadMore() }).
 		Label(m.L("Albums")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-	list.Children(func() { mygoUI.Text(m.L("No albums found")).Style(s.Padding(20), mutedStyle) })
+	list.Children(func() { m.emptyCollectionMessage(m.L("No albums found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 
@@ -87,7 +87,7 @@ func (m *Model) artistList() {
 					func() { m.showCover(artist.CoverArtID) }, nil).Style(s.Width(42), s.Height(42), s.NoShrink(true))
 				mygoUI.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 					mygoUI.Text(artist.Name).Style(s.SingleLine(true), s.FontWeight(s.Bold))
-					mygoUI.Text(fmt.Sprintf("%d %s", artist.AlbumCount, m.L("Albums"))).Style(mutedStyle)
+					mygoUI.Text(m.searchCountLabel("album", artist.AlbumCount)).Style(mutedStyle)
 				})
 				if artist.Favorite {
 					iconIndicator(iconHeartFilled, 18).Style(s.TextColor(s.Palette.Accent))
@@ -100,8 +100,33 @@ func (m *Model) artistList() {
 		RowLabel(func(artist *mediaprovider.Artist) string { return artist.Name }).
 		NearEnd(20).EndReached(func(int) { m.loadMore() }).
 		Label(m.L("Artists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-	list.Children(func() { mygoUI.Text(m.L("No artists found")).Style(s.Padding(20), mutedStyle) })
+	list.Children(func() { m.emptyCollectionMessage(m.L("No artists found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
+}
+
+func (m *Model) artistGrid() {
+	mygoUI.DynamicOn(m.extras.cardSize.Get, func(size float32) {
+		grid := mygoUI.GridView(m.filteredArtists(), func(artist *mediaprovider.Artist) string { return artist.ID },
+			func(artist *mediaprovider.Artist, r mygoUI.ListRow) {
+				r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.artistMenu(menu, artist) })
+				mygoUI.Column().Style(fillStyle, s.Gap(5)).Children(func() {
+					m.coverView(func() string { return artist.CoverArtID }, iconPeople,
+						func() { m.navigate("artist:" + artist.ID) },
+						func() { m.playArtist(artist.ID, false) },
+						func(menu *mygoUI.Menu) { m.artistMenu(menu, artist) }).Style(s.Grow(1), s.MinHeight(0))
+					m.routeLink(artist.Name, "artist:"+artist.ID).Style(s.SingleLine(true), s.FontWeight(s.Bold))
+					mygoUI.Text(m.searchCountLabel("album", artist.AlbumCount)).Style(mutedStyle)
+				})
+			}).CellSize(size, size+60).
+			SelectMany(m.extras.artistSelection).Select(m.selectedArtist).
+			OnActivate(func(artist *mediaprovider.Artist) { m.navigate("artist:" + artist.ID) }).
+			ItemLabel(func(artist *mediaprovider.Artist) string { return artist.Name }).
+			Label(m.L("Artists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		grid.Children(func() { m.emptyCollectionMessage(m.L("No artists found")) })
+		state := m.pageState(m.route.Peek()).scroll
+		grid.TrackScroll(state)
+		m.watchLoadMore(state)
+	})
 }
 
 func (m *Model) showDiscHeader(track *mediaprovider.Track) bool {
@@ -115,6 +140,7 @@ func (m *Model) showDiscHeader(track *mediaprovider.Track) bool {
 
 func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 	filtered := m.filteredTracks(items)
+	header := m.trackListHeader()
 	list := mygoUI.List(filtered, func(track *mediaprovider.Track) string { return track.ID },
 		func(track *mediaprovider.Track, r mygoUI.ListRow) {
 			r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.trackMenu(menu, track) })
@@ -123,50 +149,14 @@ func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 					mygoUI.Text(fmt.Sprintf("%s %d", m.L("Disc"), track.DiscNumber)).Style(s.Width(s.Fill), s.Padding(6, 12), s.FontWeight(s.Bold), m.themeBackground("ListHeader"))
 				})
 				mygoUI.Row().Style(rowStyle).Children(func() {
-					number := ""
-					if track.TrackNumber > 0 {
-						number = fmt.Sprintf("%d", track.TrackNumber)
-					}
-					mygoUI.Text(number).Style(s.Width(30), s.SingleLine(true), mutedStyle)
-					mygoUI.Text(track.Title).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Dynamic(func() s.Attr {
-						current := m.nowPlaying.Get()
-						if current != nil && current.Metadata().ID == track.ID {
-							return s.FontWeight(s.Bold)
-						}
-						return s.FontWeight(s.Regular)
-					}))
-					mygoUI.Show(func() bool { return m.columnVisible("Artist") }, func() {
-						mygoUI.Row().Style(s.Width(180), s.FontSize(fyneTextSize), s.Overflow(s.Clip)).Children(func() {
-							m.multiRouteLinks(track.ArtistNames, track.ArtistIDs, "artist:")
+					m.trackNumberCell(track)
+					m.trackTitleCell(track)
+					for _, name := range availableColumns {
+						name := name
+						mygoUI.Show(func() bool { return m.trackColumnVisible(name) }, func() {
+							m.trackCell(track, name)
 						})
-					})
-					mygoUI.Show(func() bool { return m.columnVisible("Album") }, func() {
-						if track.AlbumID != "" {
-							m.routeLink(track.Album, "album:"+track.AlbumID).Style(s.Width(180), s.SingleLine(true))
-						} else {
-							mygoUI.Text(track.Album).Style(s.Width(180), s.SingleLine(true), mutedStyle)
-						}
-					})
-					mygoUI.Show(func() bool { return m.columnVisible("Time") }, func() {
-						mygoUI.Text(formatTrackDuration(track.Duration)).Style(s.Width(56), s.SingleLine(true), mutedStyle)
-					})
-					mygoUI.Show(func() bool { return m.columnVisible("Favorite") }, func() {
-						if track.Favorite {
-							iconIndicator(iconHeartFilled, 18).Style(s.Width(40), s.TextColor(s.Palette.Text))
-						} else {
-							iconIndicator(iconHeartOutline, 18).Style(s.Width(40), s.TextColor(s.Palette.Text))
-						}
-					})
-					mygoUI.Show(func() bool { return m.columnVisible("Rating") && !m.extras.settingsDisableRatings.Get() }, func() {
-						if track.Rating > 0 {
-							ratingIndicator(track.Rating).Style(s.Width(48))
-						} else {
-							iconIndicator(iconStarOutline, 14).Style(s.Width(48))
-						}
-					})
-					mygoUI.Show(func() bool { return m.columnVisible("Plays") }, func() {
-						mygoUI.Text(fmt.Sprintf("%d", track.PlayCount)).Style(s.Width(56), mutedStyle)
-					})
+					}
 				})
 			})
 		}).EstimatedRowHeight(56).
@@ -175,12 +165,13 @@ func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 		RowLabel(func(track *mediaprovider.Track) string { return track.Title }).
 		NearEnd(20).EndReached(func(int) { m.loadMore() }).
 		Label(m.L("Tracks")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+	list.RowWidth(m.trackListWidth).ScrollWith(header)
 	withTrackSelection(list)
 	m.extras.trackListElement = list
 	if kind, _, _ := strings.Cut(m.route.Peek(), ":"); kind == "playlist" && m.extras.pageQuery.Peek() == "" && m.extras.trackSort.Peek() == "" {
 		list.Reorder(m.reorderPlaylist)
 	}
-	list.Children(func() { mygoUI.Text(m.L("No tracks found")).Style(s.Padding(20), mutedStyle) })
+	list.Children(func() { m.emptyCollectionMessage(m.L("No tracks found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 
@@ -201,102 +192,142 @@ func (m *Model) playlistGrid() {
 				r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.playlistMenu(menu, playlist) })
 				mygoUI.Column().Style(fillStyle, s.Gap(5)).Children(func() {
 					m.coverView(func() string { return playlist.CoverArtID }, iconPlaylist,
-						func() { m.showCover(playlist.CoverArtID) }, nil,
+						func() { m.navigate("playlist:" + playlist.ID) },
+						func() { m.playPlaylist(playlist.ID) },
 						func(menu *mygoUI.Menu) { m.playlistMenu(menu, playlist) }).Style(s.Grow(1), s.MinHeight(0))
 					m.routeLink(playlist.Name, "playlist:"+playlist.ID).Style(s.SingleLine(true), s.FontWeight(s.Bold))
-					mygoUI.Text(fmt.Sprintf("%d %s", playlist.TrackCount, m.L("Tracks"))).Style(mutedStyle)
+					mygoUI.Text(m.searchCountLabel("track", playlist.TrackCount)).Style(mutedStyle)
 				})
 			}).CellSize(size, size+60).
 			SelectMany(m.extras.playlistSelection).Select(m.selectedPlaylist).
 			OnActivate(func(playlist *mediaprovider.Playlist) { m.navigate("playlist:" + playlist.ID) }).
 			ItemLabel(func(playlist *mediaprovider.Playlist) string { return playlist.Name }).
 			Label(m.L("Playlists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-		grid.Children(func() { mygoUI.Text(m.L("No playlists found")).Style(s.Padding(20), mutedStyle) })
+		grid.Children(func() { m.emptyCollectionMessage(m.L("No playlists found")) })
 		grid.TrackScroll(m.pageState(m.route.Peek()).scroll)
 	})
 }
 
 func (m *Model) playlistList() {
-	list := mygoUI.List(m.filteredPlaylists(), func(playlist *mediaprovider.Playlist) string { return playlist.ID },
-		func(playlist *mediaprovider.Playlist, r mygoUI.ListRow) {
-			r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.playlistMenu(menu, playlist) })
-			mygoUI.Row().Style(rowStyle).Children(func() {
-				m.coverView(func() string { return playlist.CoverArtID }, iconPlaylist,
-					func() { m.showCover(playlist.CoverArtID) }, nil).Style(s.Width(42), s.Height(42), s.NoShrink(true))
-				mygoUI.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-					m.routeLink(playlist.Name, "playlist:"+playlist.ID).Style(s.SingleLine(true), s.FontWeight(s.Bold))
-					mygoUI.Text(fmt.Sprintf("%d %s · %s", playlist.TrackCount, m.L("Tracks"), formatTrackDuration(playlist.Duration))).Style(s.SingleLine(true), mutedStyle)
+	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
+		mygoUI.Row().Style(s.Width(s.Fill), s.Padding(6, 12), s.Gap(8), s.Align(s.Center), m.themeBackground("ListHeader")).Children(func() {
+			mygoUI.Box().Style(s.Width(42), s.Height(1))
+			mygoUI.Text(m.L("Name")).Style(s.Grow(1), s.FontWeight(s.Bold))
+			mygoUI.Text(m.L("Description")).Style(s.Grow(1), s.FontWeight(s.Bold))
+			mygoUI.Text(m.L("Owner")).Style(s.Width(140), s.FontWeight(s.Bold))
+			mygoUI.Text(m.L("Track count")).Style(s.Width(140), s.TextAlign(s.End), s.FontWeight(s.Bold))
+			iconMenuButton(iconSort, m.L("Sort"), m.playlistSortMenu)
+		})
+		list := mygoUI.List(m.filteredPlaylists(), func(playlist *mediaprovider.Playlist) string { return playlist.ID },
+			func(playlist *mediaprovider.Playlist, r mygoUI.ListRow) {
+				r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.playlistMenu(menu, playlist) })
+				mygoUI.Row().Style(rowStyle).Children(func() {
+					m.coverView(func() string { return playlist.CoverArtID }, iconPlaylist,
+						func() { m.showCover(playlist.CoverArtID) }, nil).Style(s.Width(42), s.Height(42), s.NoShrink(true))
+					m.routeLink(playlist.Name, "playlist:"+playlist.ID).Style(s.Grow(1), s.SingleLine(true), s.FontWeight(s.Bold))
+					mygoUI.Text(playlist.Description).Style(s.Grow(1), s.SingleLine(true), mutedStyle)
+					mygoUI.Text(playlist.Owner).Style(s.Width(140), s.SingleLine(true), mutedStyle)
+					mygoUI.Text(m.searchCountLabel("track", playlist.TrackCount)+" · "+formatTrackDuration(playlist.Duration)).Style(s.Width(140), s.SingleLine(true), s.TextAlign(s.End), mutedStyle)
+					iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.playlistMenu(menu, playlist) })
+					mygoUI.Button(m.L("Play")).OnClick(func() { m.playPlaylist(playlist.ID) })
 				})
-				iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.playlistMenu(menu, playlist) })
-				mygoUI.Button(m.L("Play")).OnClick(func() { m.playPlaylist(playlist.ID) })
-			})
-		}).RowHeight(56).
-		SelectMany(m.extras.playlistSelection).Select(m.selectedPlaylist).
-		OnActivate(func(playlist *mediaprovider.Playlist) { m.navigate("playlist:" + playlist.ID) }).
-		RowLabel(func(playlist *mediaprovider.Playlist) string { return playlist.Name }).
-		Label(m.L("Playlists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-	list.Children(func() { mygoUI.Text(m.L("No playlists found")).Style(s.Padding(20), mutedStyle) })
-	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
+			}).RowHeight(56).
+			SelectMany(m.extras.playlistSelection).Select(m.selectedPlaylist).
+			OnActivate(func(playlist *mediaprovider.Playlist) { m.navigate("playlist:" + playlist.ID) }).
+			RowLabel(func(playlist *mediaprovider.Playlist) string { return playlist.Name }).
+			Label(m.L("Playlists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		list.Children(func() { m.emptyCollectionMessage(m.L("No playlists found")) })
+		list.TrackScroll(m.pageState(m.route.Peek()).scroll)
+	})
 }
 
 func (m *Model) genreList() {
-	list := mygoUI.List(m.genres, func(genre *mediaprovider.Genre) string { return genre.Name },
-		func(genre *mediaprovider.Genre, r mygoUI.ListRow) {
-			r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.genreMenu(menu, genre) })
-			mygoUI.Row().Style(rowStyle).Children(func() {
-				mygoUI.Text(genre.Name).Style(s.Grow(1), s.SingleLine(true), s.FontWeight(s.Bold))
-				mygoUI.Text(fmt.Sprintf("%d %s · %d %s", genre.AlbumCount, m.L("Albums"), genre.TrackCount, m.L("Tracks"))).Style(mutedStyle)
-				iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.genreMenu(menu, genre) })
-			})
-		}).RowHeight(44).
-		OnActivate(func(genre *mediaprovider.Genre) { m.navigate("genre:" + genre.Name) }).
-		RowLabel(func(genre *mediaprovider.Genre) string { return genre.Name }).
-		Label(m.L("Genres")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-	list.Children(func() { mygoUI.Text(m.L("No genres found")).Style(s.Padding(20), mutedStyle) })
-	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
+	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
+		mygoUI.Row().Style(s.Width(s.Fill), s.Padding(6, 12), s.Gap(8), s.Align(s.Center), m.themeBackground("ListHeader")).Children(func() {
+			mygoUI.Text(m.L("Name")).Style(s.Grow(1), s.FontWeight(s.Bold))
+			mygoUI.Text(m.L("Album count")).Style(s.Width(110), s.TextAlign(s.End), s.FontWeight(s.Bold))
+			mygoUI.Text(m.L("Track count")).Style(s.Width(110), s.TextAlign(s.End), s.FontWeight(s.Bold))
+			iconMenuButton(iconSort, m.L("Sort"), m.genreSortMenu)
+		})
+		list := mygoUI.List(m.filteredGenres(), func(genre *mediaprovider.Genre) string { return genre.Name },
+			func(genre *mediaprovider.Genre, r mygoUI.ListRow) {
+				r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.genreMenu(menu, genre) })
+				mygoUI.Row().Style(rowStyle).Children(func() {
+					mygoUI.Text(genre.Name).Style(s.Grow(1), s.SingleLine(true), s.FontWeight(s.Bold))
+					mygoUI.Text(formatOptionalCount(genre.AlbumCount)).Style(s.Width(110), s.TextAlign(s.End), mutedStyle)
+					mygoUI.Text(formatOptionalCount(genre.TrackCount)).Style(s.Width(110), s.TextAlign(s.End), mutedStyle)
+					iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.genreMenu(menu, genre) })
+				})
+			}).RowHeight(44).
+			OnActivate(func(genre *mediaprovider.Genre) { m.navigate("genre:" + genre.Name) }).
+			RowLabel(func(genre *mediaprovider.Genre) string { return genre.Name }).
+			Label(m.L("Genres")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		list.Children(func() { m.emptyCollectionMessage(m.L("No genres found")) })
+		list.TrackScroll(m.pageState(m.route.Peek()).scroll)
+	})
 }
 
 func (m *Model) radioList() {
-	list := mygoUI.List(m.radios, func(station *mediaprovider.RadioStation) string { return station.ID },
+	list := mygoUI.List(m.filteredRadios(), func(station *mediaprovider.RadioStation) string { return station.ID },
 		func(station *mediaprovider.RadioStation, r mygoUI.ListRow) {
 			r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.radioMenu(menu, station) })
 			mygoUI.Row().Style(rowStyle).Children(func() {
+				mygoUI.Box().Style(s.Width(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					mygoUI.Show(func() bool {
+						current := m.nowPlaying.Get()
+						return current != nil && current.Metadata().ID == station.ID
+					}, func() {
+						iconIndicator(iconPlay, 16).Label(m.L("Play")).Style(s.TextColor(s.Palette.Accent))
+					})
+				})
 				m.coverView(func() string { return station.CoverArtID }, iconBroadcast,
 					func() { m.showCover(station.CoverArtID) }, nil).Style(s.Width(42), s.Height(42), s.NoShrink(true))
 				mygoUI.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-					mygoUI.Text(station.StationName).Style(s.SingleLine(true), s.FontWeight(s.Bold))
-					mygoUI.Text(strings.Join(station.Artists, ", ")).Style(s.SingleLine(true), mutedStyle)
+					mygoUI.Text(station.StationName).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
+						current := m.nowPlaying.Get()
+						if current != nil && current.Metadata().ID == station.ID {
+							return s.FontWeight(s.Bold)
+						}
+						return s.FontWeight(s.Regular)
+					}))
+					if len(station.Artists) > 0 {
+						mygoUI.Text(strings.Join(station.Artists, ", ")).Style(s.SingleLine(true), mutedStyle)
+					}
+					if station.HomePageURL != "" {
+						m.styleLink(mygoUI.Link(station.HomePageURL, "").OnClick(func() {
+							m.openInfoURL(station.HomePageURL)
+						})).Style(s.SingleLine(true), s.FontSize(fyneSubTextSize))
+					}
 				})
 				iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.radioMenu(menu, station) })
 				mygoUI.PrimaryButton(m.L("Play")).OnClick(func() { m.App.PlaybackManager.PlayRadioStation(station) })
 			})
-		}).RowHeight(56).
+		}).RowHeight(72).
 		OnActivate(func(station *mediaprovider.RadioStation) { m.App.PlaybackManager.PlayRadioStation(station) }).
 		RowLabel(func(station *mediaprovider.RadioStation) string { return station.StationName }).
 		Label(m.L("Radio")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-	list.Children(func() { mygoUI.Text(m.L("No radio stations available")).Style(s.Padding(20), mutedStyle) })
+	list.Children(func() { m.emptyCollectionMessage(m.L("No radio stations available")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 
 func (m *Model) searchResultList() {
-	list := mygoUI.List(m.results, func(result *mediaprovider.SearchResult) string {
-		return fmt.Sprintf("%d:%s", result.Type, result.ID)
-	}, func(result *mediaprovider.SearchResult, r mygoUI.ListRow) {
-		r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
-		mygoUI.Row().Style(rowStyle).Children(func() {
-			m.coverView(func() string { return result.CoverID }, m.searchResultPlaceholder(result),
-				func() { m.showCover(result.CoverID) }, nil).Style(s.Width(42), s.Height(42), s.NoShrink(true))
-			mygoUI.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-				mygoUI.Text(result.Name).Style(s.SingleLine(true), s.FontWeight(s.Bold))
-				mygoUI.Text(m.searchResultSubtitle(result)).Style(s.SingleLine(true), mutedStyle)
+	list := mygoUI.List(m.filteredSearchResults(), searchResultKey,
+		func(result *mediaprovider.SearchResult, r mygoUI.ListRow) {
+			r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
+			mygoUI.Row().Style(rowStyle).Children(func() {
+				m.coverView(func() string { return result.CoverID }, m.searchResultPlaceholder(result),
+					func() { m.showCover(result.CoverID) }, nil).Style(s.Width(42), s.Height(42), s.NoShrink(true))
+				mygoUI.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+					mygoUI.Text(result.Name).Style(s.SingleLine(true), s.FontWeight(s.Bold))
+					mygoUI.Text(m.searchResultSubtitle(result)).Style(s.SingleLine(true), mutedStyle)
+				})
+				iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
 			})
-			iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
-		})
-	}).RowHeight(56).
+		}).RowHeight(56).
 		OnActivate(m.openSearchResult).
 		RowLabel(func(result *mediaprovider.SearchResult) string { return result.Name }).
 		Label(m.L("Search")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-	list.Children(func() { mygoUI.Text(m.L("No results found")).Style(s.Padding(20), mutedStyle) })
+	list.Children(func() { m.emptyCollectionMessage(m.L("No results found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 

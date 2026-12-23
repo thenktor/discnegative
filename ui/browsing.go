@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,11 +14,17 @@ import (
 )
 
 var trackSortOptions = []string{
-	"", "Title (A-Z)", "Title (Z-A)", "Artist (A-Z)", "Album (A-Z)",
-	"Duration (shortest)", "Duration (longest)", "Play count", "Last played", "Rating", "Track number",
+	"", "Title (A-Z)", "Title (Z-A)", "Artist (A-Z)", "Artist (Z-A)",
+	"Album (A-Z)", "Album (Z-A)", "Album artist (A-Z)", "Album artist (Z-A)",
+	"Composer (A-Z)", "Composer (Z-A)", "Genre (A-Z)", "Genre (Z-A)",
+	"Duration (shortest)", "Duration (longest)", "Year (ascending)", "Year (descending)",
+	"Favorite (ascending)", "Favorite (descending)", "Rating (ascending)", "Rating",
+	"Play count (ascending)", "Play count", "Last played (oldest)", "Last played",
+	"Comment (A-Z)", "Comment (Z-A)", "BPM (ascending)", "BPM (descending)",
+	"Bitrate (ascending)", "Bitrate (descending)", "Size (ascending)", "Size (descending)",
+	"File type (A-Z)", "File type (Z-A)", "Date added (ascending)", "Date added (descending)",
+	"Path (A-Z)", "Path (Z-A)", "Track number", "Track number (descending)",
 }
-
-var availableColumns = []string{"Artist", "Album", "Time", "Plays", "Favorite", "Rating"}
 
 func (m *Model) columnVisiblePeek(name string) bool {
 	for _, column := range m.extras.columns.Peek() {
@@ -160,9 +167,11 @@ func (m *Model) pageSearchField(route string) {
 func (m *Model) browsingControls(route string) {
 	kind, _, _ := strings.Cut(route, ":")
 	mygoUI.Row().Style(s.Width(s.Fill), s.Padding(4, 16, 8, 16), s.Gap(6), s.Wrap(true), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
-		m.pageSearchField(route)
+		mygoUI.Show(func() bool { return kind != routeFavorites || m.detailTab.Get() == 0 }, func() {
+			m.pageSearchField(route)
+		})
 		switch kind {
-		case routeAlbums, "genre", routeFavorites:
+		case routeAlbums, "genre":
 			if kind == routeAlbums {
 				mygoUI.PrimaryButton(func() string {
 					if m.extras.settingsPlayInOrder.Get() {
@@ -175,24 +184,18 @@ func (m *Model) browsingControls(route string) {
 					menu.Item(m.L("Albums")).OnClick(func() { m.playRandomAlbums("") })
 				})
 			}
-			if kind == routeFavorites {
-				mygoUI.PrimaryButton(m.L("Play")).OnClick(func() { m.playVisibleTracks(false) })
-				mygoUI.Button(m.L("Shuffle")).OnClick(func() { m.playVisibleTracks(true) })
-			}
-			m.sortMenu(m.L("Sort"), m.albumSortOrders(), m.extras.albumSort, m.setAlbumSort)
-			mygoUI.Button(m.L("Album filters")).OnClick(func() {
-				m.extras.filterOpen.Set(true)
-				m.ensureGenres()
-			})
-			m.viewModeButtons()
-			mygoUI.Show(func() bool { return m.extras.viewMode.Get() == "grid" }, func() {
-				mygoUI.Slider(m.extras.cardSizeSlider, 150, 350).Label(m.L("Card size")).Style(s.Width(120)).OnChange(func() {
-					size := float32(m.extras.cardSizeSlider.Peek())
-					m.extras.cardSize.Set(size)
-					m.App.Config.GridView.CardSize = size
-					m.App.SaveConfigFile()
-					m.rememberPageControls(route)
-				})
+			m.albumViewControls(route)
+		case routeFavorites:
+			mygoUI.DynamicOn(m.detailTab.Get, func(tab int) {
+				switch tab {
+				case 0:
+					m.albumViewControls(route)
+				case 2:
+					mygoUI.PrimaryButton(m.L("Play")).OnClick(func() { m.playVisibleTracks(false) })
+					mygoUI.Button(m.L("Shuffle")).OnClick(func() { m.playVisibleTracks(true) })
+					m.sortMenu(m.L("Sort"), trackSortOptions, m.extras.trackSort, m.setTrackSort)
+					mygoUI.Button(m.L("Columns")).OnClick(func() { m.extras.columnsOpen.Set(true) })
+				}
 			})
 		case routeArtists:
 			m.sortMenu(m.L("Sort"), m.artistSortOrders(), m.extras.artistSort, m.setArtistSort)
@@ -215,6 +218,24 @@ func (m *Model) browsingControls(route string) {
 	})
 }
 
+func (m *Model) albumViewControls(route string) {
+	m.sortMenu(m.L("Sort"), m.albumSortOrders(), m.extras.albumSort, m.setAlbumSort)
+	mygoUI.Button(m.L("Album filters")).OnClick(func() {
+		m.extras.filterOpen.Set(true)
+		m.ensureGenres()
+	})
+	m.viewModeButtons()
+	mygoUI.Show(func() bool { return m.extras.viewMode.Get() == "grid" }, func() {
+		mygoUI.Slider(m.extras.cardSizeSlider, 150, 350).Label(m.L("Card size")).Style(s.Width(120)).OnChange(func() {
+			size := float32(m.extras.cardSizeSlider.Peek())
+			m.extras.cardSize.Set(size)
+			m.App.Config.GridView.CardSize = size
+			m.App.SaveConfigFile()
+			m.rememberPageControls(route)
+		})
+	})
+}
+
 func (m *Model) albumSortOrders() []string {
 	if server := m.App.ServerManager.GetServer(); server != nil {
 		return server.AlbumSortOrders()
@@ -230,6 +251,39 @@ func (m *Model) artistSortOrders() []string {
 }
 
 func (m *Model) pageSearchChanged(route string) {
+	state := m.pageState(route)
+	query := strings.TrimSpace(m.extras.pageQuery.Peek())
+	if query == "" && state.searchBase != nil {
+		if m.extras.pageSearchTimer != nil {
+			m.extras.pageSearchTimer.Stop()
+			m.extras.pageSearchTimer = nil
+		}
+		base := state.searchBase
+		state.searchBase = nil
+		m.extras.pages[route] = base
+		if !m.restorePageState(route) {
+			m.loadRoute(route)
+		}
+		return
+	}
+	if query != "" && state.searchBase == nil {
+		base := clonePageState(state)
+		if strings.TrimSpace(state.query) != "" {
+			// Without a known unfiltered snapshot, clearing the search must
+			// reload instead of restoring an already filtered result set.
+			base.loaded = false
+			base.partial = false
+		}
+		state.searchBase = base
+	}
+	kind, _, _ := strings.Cut(route, ":")
+	switch kind {
+	case routeGenres, routeRadios, routePlaylists, routeSearch:
+		// These pages filter their complete local result set. Avoid a server
+		// round trip on every keystroke while retaining the search snapshot.
+		m.savePageState(route)
+		return
+	}
 	if m.extras.pageSearchTimer != nil {
 		m.extras.pageSearchTimer.Stop()
 	}
@@ -262,8 +316,10 @@ func (m *Model) albumFilterOptions() mediaprovider.AlbumFilterOptions {
 	options := mediaprovider.AlbumFilterOptions{}
 	options.MinYear, _ = strconv.Atoi(m.extras.filterMinYear.Peek())
 	options.MaxYear, _ = strconv.Atoi(m.extras.filterMaxYear.Peek())
-	if genre := m.extras.filterGenre.Peek(); genre != "" {
-		options.Genres = []string{genre}
+	options.Genres = slices.Clone(m.extras.filterGenres.Peek())
+	if m.route.Peek() == routeFavorites {
+		options.ExcludeUnfavorited = true
+		return options
 	}
 	switch m.extras.filterFavorites.Peek() {
 	case "favorite":
@@ -275,7 +331,7 @@ func (m *Model) albumFilterOptions() mediaprovider.AlbumFilterOptions {
 }
 
 func (m *Model) resetFilters() {
-	m.extras.filterGenre.Set("")
+	m.extras.filterGenres.Set(nil)
 	m.extras.filterMinYear.Set("")
 	m.extras.filterMaxYear.Set("")
 	m.extras.filterFavorites.Set("all")
@@ -306,6 +362,13 @@ func (m *Model) filteredTracks(items *mygoUI.Signal[[]*mediaprovider.Track]) fun
 	}
 }
 
+func favoriteRank(track *mediaprovider.Track) int {
+	if track.Favorite {
+		return 1
+	}
+	return 0
+}
+
 func lessTrack(a, b *mediaprovider.Track, order string) bool {
 	switch order {
 	case "Title (A-Z)":
@@ -314,23 +377,86 @@ func lessTrack(a, b *mediaprovider.Track, order string) bool {
 		return strings.ToLower(a.Title) > strings.ToLower(b.Title)
 	case "Artist (A-Z)":
 		return strings.ToLower(strings.Join(a.ArtistNames, " ")) < strings.ToLower(strings.Join(b.ArtistNames, " "))
+	case "Artist (Z-A)":
+		return strings.ToLower(strings.Join(a.ArtistNames, " ")) > strings.ToLower(strings.Join(b.ArtistNames, " "))
 	case "Album (A-Z)":
 		return strings.ToLower(a.Album) < strings.ToLower(b.Album)
+	case "Album (Z-A)":
+		return strings.ToLower(a.Album) > strings.ToLower(b.Album)
+	case "Album artist (A-Z)":
+		return strings.ToLower(strings.Join(a.AlbumArtistNames, " ")) < strings.ToLower(strings.Join(b.AlbumArtistNames, " "))
+	case "Album artist (Z-A)":
+		return strings.ToLower(strings.Join(a.AlbumArtistNames, " ")) > strings.ToLower(strings.Join(b.AlbumArtistNames, " "))
+	case "Composer (A-Z)":
+		return strings.ToLower(strings.Join(a.ComposerNames, " ")) < strings.ToLower(strings.Join(b.ComposerNames, " "))
+	case "Composer (Z-A)":
+		return strings.ToLower(strings.Join(a.ComposerNames, " ")) > strings.ToLower(strings.Join(b.ComposerNames, " "))
+	case "Genre (A-Z)":
+		return strings.ToLower(strings.Join(a.Genres, " ")) < strings.ToLower(strings.Join(b.Genres, " "))
+	case "Genre (Z-A)":
+		return strings.ToLower(strings.Join(a.Genres, " ")) > strings.ToLower(strings.Join(b.Genres, " "))
 	case "Duration (shortest)":
 		return a.Duration < b.Duration
 	case "Duration (longest)":
 		return a.Duration > b.Duration
-	case "Play count":
-		return a.PlayCount > b.PlayCount
-	case "Last played":
-		return a.LastPlayed.After(b.LastPlayed)
+	case "Year (ascending)":
+		return a.Year < b.Year
+	case "Year (descending)":
+		return a.Year > b.Year
+	case "Favorite (ascending)":
+		return favoriteRank(a) < favoriteRank(b)
+	case "Favorite (descending)":
+		return favoriteRank(a) > favoriteRank(b)
+	case "Rating (ascending)":
+		return a.Rating < b.Rating
 	case "Rating":
 		return a.Rating > b.Rating
+	case "Play count (ascending)":
+		return a.PlayCount < b.PlayCount
+	case "Play count":
+		return a.PlayCount > b.PlayCount
+	case "Last played (oldest)":
+		return a.LastPlayed.Before(b.LastPlayed)
+	case "Last played":
+		return a.LastPlayed.After(b.LastPlayed)
+	case "Comment (A-Z)":
+		return strings.ToLower(a.Comment) < strings.ToLower(b.Comment)
+	case "Comment (Z-A)":
+		return strings.ToLower(a.Comment) > strings.ToLower(b.Comment)
+	case "BPM (ascending)":
+		return a.BPM < b.BPM
+	case "BPM (descending)":
+		return a.BPM > b.BPM
+	case "Bitrate (ascending)":
+		return a.BitRate < b.BitRate
+	case "Bitrate (descending)":
+		return a.BitRate > b.BitRate
+	case "Size (ascending)":
+		return a.Size < b.Size
+	case "Size (descending)":
+		return a.Size > b.Size
+	case "File type (A-Z)":
+		return strings.ToLower(a.Extension) < strings.ToLower(b.Extension)
+	case "File type (Z-A)":
+		return strings.ToLower(a.Extension) > strings.ToLower(b.Extension)
+	case "Date added (ascending)":
+		return a.DateAdded.Before(b.DateAdded)
+	case "Date added (descending)":
+		return a.DateAdded.After(b.DateAdded)
+	case "Path (A-Z)":
+		return strings.ToLower(a.FilePath) < strings.ToLower(b.FilePath)
+	case "Path (Z-A)":
+		return strings.ToLower(a.FilePath) > strings.ToLower(b.FilePath)
 	case "Track number":
 		if a.DiscNumber != b.DiscNumber {
 			return a.DiscNumber < b.DiscNumber
 		}
 		return a.TrackNumber < b.TrackNumber
+	case "Track number (descending)":
+		if a.DiscNumber != b.DiscNumber {
+			return a.DiscNumber > b.DiscNumber
+		}
+		return a.TrackNumber > b.TrackNumber
 	default:
 		return false
 	}
@@ -392,19 +518,212 @@ func (m *Model) filteredPlaylists() func() []*mediaprovider.Playlist {
 		query := strings.ToLower(strings.TrimSpace(m.extras.pageQuery.Get()))
 		var playlists []*mediaprovider.Playlist
 		for _, playlist := range m.playlists.Get() {
-			if query == "" || strings.Contains(strings.ToLower(playlist.Name), query) || strings.Contains(strings.ToLower(playlist.Description), query) {
+			if query == "" || strings.Contains(strings.ToLower(playlist.Name), query) ||
+				strings.Contains(strings.ToLower(playlist.Description), query) || strings.Contains(strings.ToLower(playlist.Owner), query) {
 				playlists = append(playlists, playlist)
 			}
 		}
-		sort.SliceStable(playlists, func(i, j int) bool { return strings.ToLower(playlists[i].Name) < strings.ToLower(playlists[j].Name) })
+		if order := m.extras.playlistSort.Get(); order != "" {
+			sort.SliceStable(playlists, func(i, j int) bool { return lessPlaylist(playlists[i], playlists[j], order) })
+		}
 		return playlists
 	}
 }
 
+var playlistSortOptions = []string{
+	"", "Name (A-Z)", "Name (Z-A)",
+	"Description (A-Z)", "Description (Z-A)",
+	"Owner (A-Z)", "Owner (Z-A)",
+	"Track count (ascending)", "Track count (descending)",
+}
+
+func (m *Model) setPlaylistSort(order string) {
+	m.extras.playlistSort.Set(order)
+	m.rememberPageControls(m.route.Peek())
+}
+
+func (m *Model) playlistSortMenu(menu *mygoUI.Menu) {
+	for _, order := range playlistSortOptions {
+		order := order
+		name := order
+		if name == "" {
+			name = m.L("Default")
+		}
+		menu.Item(name).Radio(m.extras.playlistSort.Peek() == order).OnClick(func() { m.setPlaylistSort(order) })
+	}
+}
+
+func lessPlaylist(a, b *mediaprovider.Playlist, order string) bool {
+	switch order {
+	case "Name (A-Z)":
+		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+	case "Name (Z-A)":
+		return strings.ToLower(a.Name) > strings.ToLower(b.Name)
+	case "Description (A-Z)":
+		return strings.ToLower(a.Description) < strings.ToLower(b.Description)
+	case "Description (Z-A)":
+		return strings.ToLower(a.Description) > strings.ToLower(b.Description)
+	case "Owner (A-Z)":
+		return strings.ToLower(a.Owner) < strings.ToLower(b.Owner)
+	case "Owner (Z-A)":
+		return strings.ToLower(a.Owner) > strings.ToLower(b.Owner)
+	case "Track count (ascending)":
+		return a.TrackCount < b.TrackCount
+	case "Track count (descending)":
+		return a.TrackCount > b.TrackCount
+	default:
+		return false
+	}
+}
+
+var genreSortOptions = []string{
+	"", "Name (A-Z)", "Name (Z-A)",
+	"Album count (ascending)", "Album count (descending)",
+	"Track count (ascending)", "Track count (descending)",
+}
+
+func (m *Model) setGenreSort(order string) {
+	m.extras.genreSort.Set(order)
+	m.rememberPageControls(m.route.Peek())
+}
+
+func (m *Model) genreSortMenu(menu *mygoUI.Menu) {
+	for _, order := range genreSortOptions {
+		order := order
+		name := order
+		if name == "" {
+			name = m.L("Default")
+		}
+		menu.Item(name).Radio(m.extras.genreSort.Peek() == order).OnClick(func() { m.setGenreSort(order) })
+	}
+}
+
+func lessGenre(a, b *mediaprovider.Genre, order string) bool {
+	switch order {
+	case "Name (A-Z)":
+		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+	case "Name (Z-A)":
+		return strings.ToLower(a.Name) > strings.ToLower(b.Name)
+	case "Album count (ascending)":
+		return a.AlbumCount < b.AlbumCount
+	case "Album count (descending)":
+		return a.AlbumCount > b.AlbumCount
+	case "Track count (ascending)":
+		return a.TrackCount < b.TrackCount
+	case "Track count (descending)":
+		return a.TrackCount > b.TrackCount
+	default:
+		return false
+	}
+}
+
+func (m *Model) filteredGenres() func() []*mediaprovider.Genre {
+	return func() []*mediaprovider.Genre {
+		query := strings.ToLower(strings.TrimSpace(m.extras.pageQuery.Get()))
+		var genres []*mediaprovider.Genre
+		for _, genre := range m.genres.Get() {
+			if query == "" || strings.Contains(strings.ToLower(genre.Name), query) {
+				genres = append(genres, genre)
+			}
+		}
+		if order := m.extras.genreSort.Get(); order != "" {
+			sort.SliceStable(genres, func(i, j int) bool { return lessGenre(genres[i], genres[j], order) })
+		}
+		return genres
+	}
+}
+
+func (m *Model) filteredRadios() func() []*mediaprovider.RadioStation {
+	return func() []*mediaprovider.RadioStation {
+		query := strings.ToLower(strings.TrimSpace(m.extras.pageQuery.Get()))
+		var stations []*mediaprovider.RadioStation
+		for _, station := range m.radios.Get() {
+			if query == "" || strings.Contains(strings.ToLower(station.StationName), query) {
+				stations = append(stations, station)
+			}
+		}
+		return stations
+	}
+}
+
+func (m *Model) filteredSearchResults() func() []*mediaprovider.SearchResult {
+	return func() []*mediaprovider.SearchResult {
+		query := strings.ToLower(strings.TrimSpace(m.extras.pageQuery.Get()))
+		var results []*mediaprovider.SearchResult
+		for _, result := range m.results.Get() {
+			if query == "" || strings.Contains(strings.ToLower(result.Name), query) || strings.Contains(strings.ToLower(result.ArtistName), query) {
+				results = append(results, result)
+			}
+		}
+		return results
+	}
+}
+
+func formatOptionalCount(value int) string {
+	if value < 0 {
+		return ""
+	}
+	return strconv.Itoa(value)
+}
+
 func (m *Model) openQuickSearch() {
 	m.extras.quickQuery.Set("")
-	m.extras.quickResults.Set(nil)
+	m.setQuickResults(nil)
 	m.extras.quickOpen.Set(true)
+}
+
+func (m *Model) setQuickResults(results []*mediaprovider.SearchResult) {
+	m.extras.quickResults.Set(results)
+	m.extras.quickSelected.Set("")
+	if len(results) > 0 {
+		m.extras.quickSelected.Set(searchResultKey(results[0]))
+	}
+}
+
+func (m *Model) moveQuickSelection(delta int) {
+	results := m.extras.quickResults.Peek()
+	if len(results) == 0 {
+		return
+	}
+	selected := m.extras.quickSelected.Peek()
+	index := 0
+	for i, result := range results {
+		if searchResultKey(result) == selected {
+			index = i
+			break
+		}
+	}
+	index += delta
+	if index < 0 {
+		index = 0
+	}
+	if index >= len(results) {
+		index = len(results) - 1
+	}
+	m.extras.quickSelected.Set(searchResultKey(results[index]))
+}
+
+func (m *Model) openQuickSearchResult(result *mediaprovider.SearchResult) {
+	m.extras.quickOpen.Set(false)
+	if m.openSearchResultFunc != nil {
+		m.openSearchResultFunc(result)
+		return
+	}
+	m.openSearchResult(result)
+}
+
+func (m *Model) submitQuickSearch() {
+	results := m.extras.quickResults.Peek()
+	selected := m.extras.quickSelected.Peek()
+	for _, result := range results {
+		if searchResultKey(result) == selected {
+			m.openQuickSearchResult(result)
+			return
+		}
+	}
+	if len(results) > 0 {
+		m.openQuickSearchResult(results[0])
+	}
 }
 
 func (m *Model) quickSearchChanged() {
@@ -419,7 +738,7 @@ func (m *Model) runQuickSearch() {
 	generation := m.extras.quickGeneration
 	query := strings.TrimSpace(m.extras.quickQuery.Peek())
 	if query == "" {
-		m.extras.quickResults.Set(nil)
+		m.setQuickResults(nil)
 		return
 	}
 	go func() {
@@ -429,10 +748,11 @@ func (m *Model) runQuickSearch() {
 				return
 			}
 			if err != nil {
+				m.setQuickResults(nil)
 				m.actionDone(m.L("Search"), err)
 				return
 			}
-			m.extras.quickResults.Set(results)
+			m.setQuickResults(results)
 		})
 	}()
 }
@@ -451,7 +771,7 @@ func (m *Model) columnsDialog() {
 			for _, name := range availableColumns {
 				name := name
 				visible := mygoUI.NewSignal(m.columnVisiblePeek(name))
-				mygoUI.Checkbox(visible, m.L(name)).OnChange(func() { m.toggleColumn(name) })
+				mygoUI.Checkbox(visible, m.trackColumnLabel(name)).OnChange(func() { m.toggleColumn(name) })
 			}
 			mygoUI.PrimaryButton(m.L("Close")).OnClick(func() { m.extras.columnsOpen.Set(false) })
 		})
@@ -463,28 +783,35 @@ func (m *Model) filterDialog() {
 		panel.Label(m.L("Album filters")).Style(s.Width(440), s.Padding(20))
 		mygoUI.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 			mygoUI.Text(m.L("Album filters")).Style(s.FontSize(22), s.FontWeight(s.Bold))
-			options := []string{""}
-			for _, genre := range m.genres.Peek() {
-				options = append(options, genre.Name)
-			}
-			mygoUI.SelectNamed(m.extras.filterGenre, options, func(value string) string {
-				if value == "" {
-					return m.L("All")
-				}
-				return value
-			}).Label(m.L("Genre"))
+			mygoUI.TextInput(m.extras.filterGenreQuery).Placeholder(m.L("Filter genres")).Label(m.L("Filter genres")).Style(s.Width(s.Fill))
+			mygoUI.Text(func() string {
+				return fmt.Sprintf("%d %s", len(m.extras.filterGenres.Get()), m.L("selected"))
+			}).Style(mutedStyle)
+			mygoUI.List(m.filteredFilterGenres(), func(name string) string { return name },
+				func(name string, _ mygoUI.ListRow) {
+					mygoUI.Dynamic(func() {
+						checked := mygoUI.NewSignal(slices.Contains(m.extras.filterGenres.Get(), name))
+						mygoUI.Checkbox(checked, name).OnChange(func() { m.setGenreSelected(name, checked.Peek()) })
+					})
+				}).RowHeight(36).Label(m.L("Genres")).Style(s.Width(s.Fill), s.Height(220))
+			mygoUI.Row().Style(s.Gap(8)).Children(func() {
+				mygoUI.Button(m.L("Select all")).OnClick(func() { m.setVisibleGenres(true) })
+				mygoUI.Button(m.L("Unselect all")).OnClick(func() { m.setVisibleGenres(false) })
+			})
 			mygoUI.TextInput(m.extras.filterMinYear).Placeholder(m.L("Year (ascending)")).Label(m.L("Min year")).Style(s.Width(s.Fill))
 			mygoUI.TextInput(m.extras.filterMaxYear).Placeholder(m.L("Year (descending)")).Label(m.L("Max year")).Style(s.Width(s.Fill))
-			mygoUI.SelectNamed(m.extras.filterFavorites, []string{"all", "favorite", "unfavorite"}, func(value string) string {
-				switch value {
-				case "favorite":
-					return m.L("Favorites")
-				case "unfavorite":
-					return m.L("Not favorite")
-				default:
-					return m.L("All")
-				}
-			}).Label(m.L("Favorites"))
+			mygoUI.Show(func() bool { return m.route.Peek() != routeFavorites }, func() {
+				mygoUI.SelectNamed(m.extras.filterFavorites, []string{"all", "favorite", "unfavorite"}, func(value string) string {
+					switch value {
+					case "favorite":
+						return m.L("Favorites")
+					case "unfavorite":
+						return m.L("Not favorite")
+					default:
+						return m.L("All")
+					}
+				}).Label(m.L("Favorites"))
+			})
 			mygoUI.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				mygoUI.Button(m.L("Reset")).OnClick(m.resetFilters)
 				mygoUI.Button(m.L("Cancel")).OnClick(func() { m.extras.filterOpen.Set(false) })
@@ -497,27 +824,79 @@ func (m *Model) filterDialog() {
 	})
 }
 
+func (m *Model) filteredFilterGenres() func() []string {
+	return func() []string {
+		query := strings.ToLower(strings.TrimSpace(m.extras.filterGenreQuery.Get()))
+		var names []string
+		for _, genre := range m.genres.Get() {
+			if query == "" || strings.Contains(strings.ToLower(genre.Name), query) {
+				names = append(names, genre.Name)
+			}
+		}
+		return names
+	}
+}
+
+func (m *Model) setGenreSelected(name string, selected bool) {
+	current := slices.Clone(m.extras.filterGenres.Peek())
+	if selected {
+		if !slices.Contains(current, name) {
+			current = append(current, name)
+		}
+	} else {
+		current = slices.DeleteFunc(current, func(value string) bool { return value == name })
+	}
+	m.extras.filterGenres.Set(current)
+}
+
+func (m *Model) setVisibleGenres(selected bool) {
+	visible := m.filteredFilterGenres()()
+	current := slices.Clone(m.extras.filterGenres.Peek())
+	if selected {
+		for _, name := range visible {
+			if !slices.Contains(current, name) {
+				current = append(current, name)
+			}
+		}
+	} else {
+		current = slices.DeleteFunc(current, func(name string) bool { return slices.Contains(visible, name) })
+	}
+	m.extras.filterGenres.Set(current)
+}
+
 func (m *Model) quickSearchDialog() {
 	mygoUI.Dialog(m.extras.quickOpen, func(panel mygoUI.Element) {
 		panel.Label(m.L("Search Everywhere")).Style(s.Width(640), s.MaxWidth(640), s.Padding(20))
 		mygoUI.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 			quickInput := mygoUI.TextInput(m.extras.quickQuery).Placeholder(m.L("Search Everywhere")).
-				OnChange(m.quickSearchChanged).OnSubmit(m.runQuickSearch).Label(m.L("Search Everywhere")).Style(s.Width(s.Fill))
+				OnChange(m.quickSearchChanged).OnSubmit(m.submitQuickSearch).
+				OnKey(func(event mygoUI.KeyEvent) bool {
+					switch event.Key {
+					case mygoUI.KeyDown:
+						m.moveQuickSelection(1)
+						return true
+					case mygoUI.KeyUp:
+						m.moveQuickSelection(-1)
+						return true
+					}
+					return false
+				}).Label(m.L("Search Everywhere")).Style(s.Width(s.Fill))
 			quickInput.Focus()
-			mygoUI.List(m.extras.quickResults, func(result *mediaprovider.SearchResult) string {
-				return fmt.Sprintf("%d:%s", result.Type, result.ID)
-			}, func(result *mediaprovider.SearchResult, r mygoUI.ListRow) {
-				r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
-				mygoUI.Row().Style(rowStyle).Children(func() {
-					mygoUI.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-						mygoUI.Text(result.Name).Style(s.SingleLine(true), s.FontWeight(s.Bold))
-						mygoUI.Text(m.L(result.Type.String())+" · "+result.ArtistName).Style(s.SingleLine(true), mutedStyle)
+			mygoUI.List(m.extras.quickResults, searchResultKey,
+				func(result *mediaprovider.SearchResult, r mygoUI.ListRow) {
+					r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
+					mygoUI.Row().Style(rowStyle).Children(func() {
+						m.coverView(func() string { return result.CoverID }, m.searchResultPlaceholder(result),
+							func() { m.showCover(result.CoverID) }, nil).
+							Label(result.Name).Style(s.Width(42), s.Height(42), s.NoShrink(true))
+						mygoUI.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+							mygoUI.Text(result.Name).Style(s.SingleLine(true), s.FontWeight(s.Bold))
+							mygoUI.Text(m.searchResultSubtitle(result)).Style(s.SingleLine(true), mutedStyle)
+						})
+						iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
 					})
-					iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
-				})
-			}).RowHeight(52).OnActivate(func(result *mediaprovider.SearchResult) {
-				m.extras.quickOpen.Set(false)
-				m.openSearchResult(result)
+				}).RowHeight(52).Select(m.extras.quickSelected).OnActivate(func(result *mediaprovider.SearchResult) {
+				m.openQuickSearchResult(result)
 			}).RowLabel(func(result *mediaprovider.SearchResult) string { return result.Name }).
 				Label(m.L("Search")).Style(s.Width(s.Fill), s.Height(400))
 			mygoUI.PrimaryButton(m.L("Close")).OnClick(func() { m.extras.quickOpen.Set(false) })

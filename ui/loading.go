@@ -5,6 +5,7 @@ import (
 	"image"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	mygoUI "github.com/egoist/mygo/ui"
 	"github.com/thenktor/discnegative/backend/mediaprovider"
 )
@@ -33,17 +34,14 @@ func (m *Model) failLoad(route string, generation int, err error) {
 	})
 }
 
-// loadRoute starts a backend request without blocking MyGo's main thread.
-// A generation and the route are checked when the result arrives so a slow
-// response cannot replace a page the user has already navigated away from.
-func (m *Model) loadRoute(route string) {
-	m.pageState(route)
-	m.cancelStream()
-	m.extras.hasMore.Set(false)
-	m.loadGeneration++
-	generation := m.loadGeneration
-	m.loading.Set(true)
-	m.errorText.Set("")
+func (m *Model) clearRouteContent() {
+	m.albums.Set(nil)
+	m.artists.Set(nil)
+	m.tracks.Set(nil)
+	m.playlists.Set(nil)
+	m.genres.Set(nil)
+	m.radios.Set(nil)
+	m.results.Set(nil)
 	m.detailTitle.Set("")
 	m.detailSubtitle.Set("")
 	m.detailCoverID.Set("")
@@ -54,6 +52,45 @@ func (m *Model) loadRoute(route string) {
 	m.extras.detailArtistInfo.Set(nil)
 	m.extras.detailArtistImage.Set(nil)
 	m.extras.detailFavorite.Set(false)
+	m.extras.topTracks.Set(nil)
+}
+
+func (m *Model) emptyCollectionMessage(text string) {
+	mygoUI.Show(func() bool { return !m.loading.Get() }, func() {
+		mygoUI.Text(text).Style(s.Padding(20), mutedStyle)
+	})
+}
+
+// loadRoute starts a backend request without blocking MyGo's main thread.
+// A generation and the route are checked when the result arrives so a slow
+// response cannot replace a page the user has already navigated away from.
+func (m *Model) loadRoute(route string) {
+	m.loadRouteWithOptions(route, streamOptions{})
+}
+
+func (m *Model) loadRouteWithOptions(route string, opts streamOptions) {
+	state := m.pageState(route)
+	if !opts.appendFirst && !state.loaded {
+		m.configureNewRoute(route)
+	}
+	m.cancelStream()
+	m.extras.hasMore.Set(opts.appendFirst)
+	m.loadGeneration++
+	generation := m.loadGeneration
+	m.loading.Set(true)
+	m.errorText.Set("")
+	if !opts.appendFirst {
+		m.detailTitle.Set("")
+		m.detailSubtitle.Set("")
+		m.detailCoverID.Set("")
+		m.detailKind.Set("")
+		m.extras.detailAlbum.Set(nil)
+		m.extras.detailArtist.Set(nil)
+		m.extras.detailPlaylist.Set(nil)
+		m.extras.detailArtistInfo.Set(nil)
+		m.extras.detailArtistImage.Set(nil)
+		m.extras.detailFavorite.Set(false)
+	}
 
 	if route == routeWelcome || route == routeSettings || route == routeNowPlaying {
 		m.loading.Set(false)
@@ -72,6 +109,7 @@ func (m *Model) loadRoute(route string) {
 	kind, id, _ := strings.Cut(route, ":")
 	searchQuery := m.query.Peek()
 	pageQuery := m.extras.pageQuery.Peek()
+	favoritesTab := m.detailTab.Peek()
 	filterOptions := m.albumFilterOptions()
 	albumSortOrder := m.extras.albumSort.Peek()
 	if albumSortOrder == "" {
@@ -85,11 +123,13 @@ func (m *Model) loadRoute(route string) {
 		switch kind {
 		case routeAlbums:
 			filter := mediaprovider.NewAlbumFilter(filterOptions)
-			iterator := server.IterateAlbums(albumSortOrder, filter)
+			var iterator mediaprovider.AlbumIterator
 			if pageQuery != "" {
 				iterator = server.SearchAlbums(pageQuery, filter)
+			} else {
+				iterator = server.IterateAlbums(albumSortOrder, filter)
 			}
-			m.streamItems(route, generation, iterator, func(items []*mediaprovider.Album, appendItems bool) {
+			m.streamItemsWithOptions(route, generation, iterator, opts, func(items []*mediaprovider.Album, appendItems bool) {
 				if appendItems {
 					m.albums.Set(append(m.albums.Peek(), items...))
 				} else {
@@ -99,11 +139,13 @@ func (m *Model) loadRoute(route string) {
 
 		case routeArtists:
 			filter := mediaprovider.NewArtistFilter(mediaprovider.ArtistFilterOptions{SearchQuery: pageQuery})
-			iterator := server.IterateArtists(artistSortOrder, filter)
+			var iterator mediaprovider.ArtistIterator
 			if pageQuery != "" {
 				iterator = server.SearchArtists(pageQuery, filter)
+			} else {
+				iterator = server.IterateArtists(artistSortOrder, filter)
 			}
-			m.streamItems(route, generation, iterator, func(items []*mediaprovider.Artist, appendItems bool) {
+			m.streamItemsWithOptions(route, generation, iterator, opts, func(items []*mediaprovider.Artist, appendItems bool) {
 				if appendItems {
 					m.artists.Set(append(m.artists.Peek(), items...))
 				} else {
@@ -112,7 +154,7 @@ func (m *Model) loadRoute(route string) {
 			})
 
 		case routeTracks:
-			m.streamItems(route, generation, server.IterateTracks(pageQuery), func(items []*mediaprovider.Track, appendItems bool) {
+			m.streamItemsWithOptions(route, generation, server.IterateTracks(pageQuery), opts, func(items []*mediaprovider.Track, appendItems bool) {
 				if appendItems {
 					m.tracks.Set(append(m.tracks.Peek(), items...))
 				} else {
@@ -129,16 +171,38 @@ func (m *Model) loadRoute(route string) {
 			m.acceptLoad(route, generation, func() { m.playlists.Set(playlists) })
 
 		case routeFavorites:
-			favorites, err := server.GetFavorites()
-			if err != nil {
-				m.failLoad(route, generation, err)
-				return
+			switch favoritesTab {
+			case 0:
+				filterOptions.ExcludeUnfavorited = true
+				filter := mediaprovider.NewAlbumFilter(filterOptions)
+				var iterator mediaprovider.AlbumIterator
+				if pageQuery != "" {
+					iterator = server.SearchAlbums(pageQuery, filter)
+				} else {
+					iterator = server.IterateAlbums(albumSortOrder, filter)
+				}
+				m.streamItemsWithOptions(route, generation, iterator, opts, func(items []*mediaprovider.Album, appendItems bool) {
+					if appendItems {
+						m.albums.Set(append(m.albums.Peek(), items...))
+					} else {
+						m.albums.Set(items)
+					}
+				})
+			case 1:
+				favorites, err := server.GetFavorites()
+				if err != nil {
+					m.failLoad(route, generation, err)
+					return
+				}
+				m.acceptLoad(route, generation, func() { m.artists.Set(favorites.Artists) })
+			default:
+				favorites, err := server.GetFavorites()
+				if err != nil {
+					m.failLoad(route, generation, err)
+					return
+				}
+				m.acceptLoad(route, generation, func() { m.tracks.Set(favorites.Tracks) })
 			}
-			m.acceptLoad(route, generation, func() {
-				m.albums.Set(favorites.Albums)
-				m.artists.Set(favorites.Artists)
-				m.tracks.Set(favorites.Tracks)
-			})
 
 		case routeGenres:
 			genres, err := server.GetGenres()
@@ -207,7 +271,7 @@ func (m *Model) loadRoute(route string) {
 				m.extras.topTracks.Set(topTracks)
 				m.albums.Set(artist.Albums)
 				m.detailTitle.Set(artist.Name)
-				m.detailSubtitle.Set(fmt.Sprintf("%d %s", len(artist.Albums), m.L("Albums")))
+				m.detailSubtitle.Set(m.searchCountLabel("album", len(artist.Albums)))
 				m.detailCoverID.Set(artist.CoverArtID)
 				m.detailKind.Set("artist")
 				m.extras.detailArtist.Set(&artist.Artist)
@@ -236,11 +300,13 @@ func (m *Model) loadRoute(route string) {
 		case "genre":
 			filterOptions.Genres = []string{id}
 			filter := mediaprovider.NewAlbumFilter(filterOptions)
-			iterator := server.IterateAlbums(albumSortOrder, filter)
+			var iterator mediaprovider.AlbumIterator
 			if pageQuery != "" {
 				iterator = server.SearchAlbums(pageQuery, filter)
+			} else {
+				iterator = server.IterateAlbums(albumSortOrder, filter)
 			}
-			m.streamItems(route, generation, iterator, func(items []*mediaprovider.Album, appendItems bool) {
+			m.streamItemsWithOptions(route, generation, iterator, opts, func(items []*mediaprovider.Album, appendItems bool) {
 				if appendItems {
 					m.albums.Set(append(m.albums.Peek(), items...))
 				} else {

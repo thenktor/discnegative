@@ -46,7 +46,7 @@ func (m *Model) trackSelectionBar() {
 				mygoUI.Button(m.L("Set favorite")).OnClick(func() { m.setTrackFavorite(m.chosenTracks(), true) })
 				mygoUI.Button(m.L("Unset favorite")).OnClick(func() { m.setTrackFavorite(m.chosenTracks(), false) })
 			}
-			if !m.extras.settingsDisableRatings.Peek() {
+			if !m.extras.settingsDisableRatings.Peek() && m.canRate() {
 				mygoUI.MenuButton(m.L("Set rating"), func(menu *mygoUI.Menu) {
 					for rating := 0; rating <= 5; rating++ {
 						rating := rating
@@ -63,7 +63,6 @@ func (m *Model) trackSelectionBar() {
 func (m *Model) tracksPage() {
 	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
 		m.trackSelectionBar()
-		m.trackListHeader()
 		m.trackList(m.tracks)
 	})
 }
@@ -224,6 +223,6 @@ func (m *Model) albumsPage() {
 func (m *Model) artistsPage() {
 	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
 		m.mediaSelectionBar("artist")
-		m.artistList()
+		m.artistGrid()
 	})
 }

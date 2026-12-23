@@ -1,0 +1,141 @@
+package ui
+
+import (
+	"net/url"
+	"testing"
+
+	mygoUI "github.com/egoist/mygo/ui"
+	"github.com/thenktor/discnegative/backend"
+	"github.com/thenktor/discnegative/backend/mediaprovider"
+)
+
+type ratingProvider struct{ mediaprovider.MediaProvider }
+
+func (ratingProvider) SetRating(mediaprovider.RatingFavoriteParameters, int) error { return nil }
+
+type sharingProvider struct {
+	mediaprovider.MediaProvider
+	artists bool
+}
+
+func (p *sharingProvider) CreateShareURL(id string) (*url.URL, error) {
+	return url.Parse("https://share.example/" + id)
+}
+
+func (p *sharingProvider) CanShareArtists() bool { return p.artists }
+
+type queueProvider struct{ mediaprovider.MediaProvider }
+
+func (queueProvider) SavePlayQueue([]string, int, int) error { return nil }
+func (queueProvider) GetPlayQueue() (*mediaprovider.SavedPlayQueue, error) {
+	return &mediaprovider.SavedPlayQueue{}, nil
+}
+
+func TestCapabilityHelpers(t *testing.T) {
+	m := newPageStateTestModel()
+	if m.canRate() || m.canShare() || m.canSaveQueueToServer() {
+		t.Fatal("capabilities were reported without a provider")
+	}
+	m.App.ServerManager.Server = ratingProvider{}
+	if !m.canRate() {
+		t.Fatal("rating provider was not detected")
+	}
+	sharing := &sharingProvider{artists: false}
+	m.App.ServerManager.Server = sharing
+	if !m.canShare() || m.canShareArtists() || m.canShareKind("artist") {
+		t.Fatal("artist sharing capability is incorrect")
+	}
+	if !m.canShareKind("album") || m.canShareKind("radio") {
+		t.Fatal("album/radio sharing capability is incorrect")
+	}
+	sharing.artists = true
+	if !m.canShareArtists() || !m.canShareKind("artist") {
+		t.Fatal("artist sharing was not enabled")
+	}
+	m.App.ServerManager.Server = queueProvider{}
+	if !m.canSaveQueueToServer() {
+		t.Fatal("queue provider was not detected")
+	}
+}
+
+func TestRatingCapabilityControls(t *testing.T) {
+	m := newTrackListTestModel(routeTracks)
+	m.extras.columns.Set([]string{"Rating"})
+	m.App.ServerManager.Server = &routeMockProvider{}
+	if m.trackColumnVisible("Rating") {
+		t.Fatal("rating column is visible without SupportsRating")
+	}
+	m.App.ServerManager.Server = ratingProvider{}
+	if !m.trackColumnVisible("Rating") {
+		t.Fatal("rating column is hidden with SupportsRating")
+	}
+	m.extras.settingsDisableRatings.Set(true)
+	if m.trackColumnVisible("Rating") {
+		t.Fatal("rating column ignores DisableRatings")
+	}
+}
+
+func TestMultiSelectInfoAndShareAreDisabled(t *testing.T) {
+	m := newTrackListTestModel(routeTracks)
+	m.App.ServerManager.Server = &sharingProvider{artists: true}
+	first := fullTracklistTestTrack()
+	first.ID = "one"
+	second := fullTracklistTestTrack()
+	second.ID = "two"
+	m.tracks.Set([]*mediaprovider.Track{first, second})
+	m.extras.trackSelection.Replace("one", "two")
+	tt := mygoUI.NewTester(func() {
+		mygoUI.Button("Actions").Menu(func(menu *mygoUI.Menu) { m.trackMenu(menu, first) })
+	}, 400, 300)
+	if err := tt.Click("Actions"); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range tt.SystemMenu().Items {
+		if (item.Label == "Show info…" || item.Label == "Share…") && item.Enabled {
+			t.Errorf("%s is enabled for multiple selected tracks", item.Label)
+		}
+	}
+}
+
+func TestPlayerNowPlayingCardHasDirectControls(t *testing.T) {
+	m := newTrackListTestModel(routeNowPlaying)
+	m.nowPlaying.Set(fullTracklistTestTrack())
+	tt := mygoUI.NewTester(m.playerNowPlayingCard, 700, 300)
+	for _, label := range []string{"Favorite", "Set rating 1", "Set rating 5"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("player control %q is missing", label)
+		}
+	}
+}
+
+func TestRadioListShowsCurrentAndHomepage(t *testing.T) {
+	m := newTrackListTestModel(routeRadios)
+	station := &mediaprovider.RadioStation{ID: "station", StationName: "Station", HomePageURL: "https://radio.example", Artists: []string{"Artist"}}
+	m.radios.Set([]*mediaprovider.RadioStation{station})
+	m.nowPlaying.Set(station)
+	tt := mygoUI.NewTester(m.radioList, 900, 350)
+	if _, ok := tt.Find("Play"); !ok {
+		t.Fatal("current radio station has no play icon")
+	}
+	if _, ok := tt.AccessByRole(mygoUI.RoleLink, station.HomePageURL); !ok {
+		t.Fatal("radio homepage link is missing")
+	}
+
+	nowPlaying := mygoUI.NewTester(func() {
+		mygoUI.Row().Children(func() { m.mediaArtistLinks(station) })
+	}, 500, 100)
+	if _, ok := nowPlaying.AccessByRole(mygoUI.RoleLink, station.HomePageURL); !ok {
+		t.Fatal("now playing radio homepage link is missing")
+	}
+}
+
+func TestSaveQueueCapability(t *testing.T) {
+	m := newPageStateTestModel()
+	if m.canSaveQueueToServer() {
+		t.Fatal("queue saving is available without CanSavePlayQueue")
+	}
+	m.App.ServerManager = &backend.ServerManager{Server: queueProvider{}}
+	if !m.canSaveQueueToServer() {
+		t.Fatal("queue saving is unavailable with CanSavePlayQueue")
+	}
+}

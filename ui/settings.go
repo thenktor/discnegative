@@ -91,8 +91,10 @@ func (m *Model) generalSettings() {
 			m.boolSetting(m.settingsSaveQueue, m.L("Save play queue"), func(value bool) {
 				m.App.Config.Application.SavePlayQueue = value
 			})
-			m.boolSetting(m.extras.settingsSaveQueueServer, m.L("Save play queue to server"), func(value bool) {
-				m.App.Config.Application.SaveQueueToServer = value
+			mygoUI.Show(m.canSaveQueueToServer, func() {
+				m.boolSetting(m.extras.settingsSaveQueueServer, m.L("Save play queue to server"), func(value bool) {
+					m.App.Config.Application.SaveQueueToServer = value
+				}, func() bool { return !m.settingsSaveQueue.Get() })
 			})
 			m.boolSetting(m.settingsNotify, m.L("Show notification on track change"), func(value bool) {
 				m.App.Config.Application.ShowTrackChangeNotification = value
@@ -104,21 +106,7 @@ func (m *Model) generalSettings() {
 				m.App.Config.FavoritesPage.ShowAlbumYears = value
 			})
 		})
-		m.settingsSection(m.L("Scrobbling"), func() {
-			m.boolSetting(m.extras.settingsScrobble, m.L("Send playback statistics to server"), func(value bool) {
-				m.App.Config.Scrobbling.Enabled = value
-			})
-			m.settingRow(m.L("Scrobble threshold (seconds)"), func() {
-				m.intSetting(m.extras.settingsScrobbleTime, m.L("Scrobble threshold (seconds)"), 0, 3600, func(value int) {
-					m.App.Config.Scrobbling.ThresholdTimeSeconds = value
-				})
-			})
-			m.settingRow(m.L("Scrobble threshold (%)"), func() {
-				m.intSetting(m.extras.settingsScrobblePercent, m.L("Scrobble threshold (%)"), 1, 100, func(value int) {
-					m.App.Config.Scrobbling.ThresholdPercent = value
-				})
-			})
-		})
+		m.scrobblingSettings()
 		m.serverSettingsSection()
 	})
 }
@@ -158,6 +146,10 @@ func (m *Model) appearanceSettings() {
 					m.applyUIScale()
 					m.App.SaveConfigFile()
 				})
+			})
+			m.boolSetting(m.extras.settingsDisableDPI, m.L("Disable automatic DPI adjustment"), func(value bool) {
+				m.App.Config.Application.DisableDPIDetection = value
+				m.applyUIScale()
 			})
 			m.settingRow(m.L("Grid card size"), func() {
 				mygoUI.Slider(m.extras.cardSizeSlider, 150, 350).Label(m.L("Grid card size")).Style(s.Width(240)).OnChange(func() {

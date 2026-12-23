@@ -46,7 +46,7 @@ func (m *Model) detailActions(route string) {
 				Disabled(m.detailActionDisabled())
 			if kind == "playlist" {
 				iconTextButton(iconPlaylist, m.L("Edit"), func() { m.editPlaylistByID(id) }).
-					Disabled(m.detailActionDisabled())
+					Disabled(func() bool { return m.detailTitle.Get() == "" || !m.canEditPlaylist(m.extras.detailPlaylist.Get()) })
 			}
 			iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) { m.detailMoreMenu(route, menu) }).
 				Disabled(m.detailActionDisabled())
@@ -73,7 +73,7 @@ func (m *Model) detailMoreMenu(route string, menu *mygoUI.Menu) {
 		menu.Item(m.L("Show info") + "…").OnClick(func() { m.showCurrentInfo(kind) })
 	}
 	if kind == "album" || kind == "artist" || kind == "playlist" {
-		menu.Item(m.L("Share") + "…").OnClick(func() { m.showShare(id) })
+		m.addShareMenuItem(menu, id, kind)
 	}
 	if kind == "playlist" {
 		menu.Separator()

@@ -46,6 +46,8 @@ func TestReleaseTypeLabels(t *testing.T) {
 }
 
 func initMetadataInfoSignals(m *Model) {
+	m.extras.infoTrack = mygoUI.NewSignal[*mediaprovider.Track](nil)
+	m.extras.infoLinks = mygoUI.NewSignalFunc([]infoLink(nil), nil)
 	m.extras.infoTitle = mygoUI.NewSignal("")
 	m.extras.infoBody = mygoUI.NewSignal("")
 	m.extras.infoCoverID = mygoUI.NewSignal("")

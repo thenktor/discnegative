@@ -88,9 +88,8 @@ func (m *Model) toolbar() {
 		mygoUI.TextInput(m.query).Placeholder(m.L("Search Everywhere")).
 			OnSubmit(m.submitSearch).Label(m.L("Search")).Ref(&m.searchInput).Style(s.Width(160))
 		iconButton(iconSearch, m.L("Search Everywhere"), m.openQuickSearch)
-		m.libraryMenuButton()
 		iconButton(iconSidebar, m.L("Toggle sidebar"), m.toggleQueueSidebar)
-		iconButton(iconSettings, m.L("Settings"), func() { m.navigate(routeSettings) })
+		m.preferencesMenuButton()
 	})
 }
 
@@ -197,11 +196,16 @@ func (m *Model) routeContent(route string) {
 		})
 	case routeFavorites:
 		mygoUI.Column().Style(fillStyle).Children(func() {
-			mygoUI.Segmented(m.detailTab, m.L("Tracks"), m.L("Albums"), m.L("Artists")).FillEqually().OnChange(func() { m.rememberRouteTab(route) })
+			mygoUI.Segmented(m.detailTab, m.L("Albums"), m.L("Artists"), m.L("Tracks")).FillEqually().OnChange(func() { m.favoritesTabChanged(route) })
 			mygoUI.TabPanels(m.detailTab,
-				func() { m.tracksPage() },
 				func() { m.albumsPage() },
-				func() { m.artistsPage() },
+				func() {
+					mygoUI.Column().Style(fillStyle).Children(func() {
+						m.mediaSelectionBar("artist")
+						m.artistGrid()
+					})
+				},
+				func() { m.tracksPage() },
 			).Style(s.Grow(1), s.MinHeight(0))
 		})
 	case routeGenres:

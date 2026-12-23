@@ -10,6 +10,24 @@ type fakeDockVisibility struct {
 func (f *fakeDockVisibility) Show() { f.showCalls++ }
 func (f *fakeDockVisibility) Hide() { f.hideCalls++ }
 
+func TestRelativeVolume(t *testing.T) {
+	for _, test := range []struct {
+		volume int
+		factor float64
+		want   int
+	}{
+		{volume: 50, factor: 0.1, want: 55},
+		{volume: 50, factor: -0.1, want: 45},
+		{volume: 5, factor: 0.1, want: 5},
+		{volume: 100, factor: 0.1, want: 100},
+		{volume: 0, factor: -0.1, want: 0},
+	} {
+		if got := relativeVolume(test.volume, test.factor); got != test.want {
+			t.Errorf("relativeVolume(%d, %v) = %d, want %d", test.volume, test.factor, got, test.want)
+		}
+	}
+}
+
 func TestUpdateDockVisibility(t *testing.T) {
 	tests := []struct {
 		name          string

@@ -36,13 +36,48 @@ func (m *Model) loadMore() {
 	}
 }
 
+type streamOptions struct {
+	skip        int
+	appendFirst bool
+}
+
 // streamItems loads one batch and then waits until loadMore requests the
 // next. The iterator is used by only this goroutine. done cancels waiting;
 // generation and route checks prevent late batches from reaching the UI.
 func (m *Model) streamItems[T any](route string, generation int, iterator mediaprovider.MediaIterator[T], apply func(items []*T, appendItems bool)) {
+	m.streamItemsWithOptions(route, generation, iterator, streamOptions{}, apply)
+}
+
+// streamItemsWithOptions can resume a restored page. skip advances past the
+// items already in the snapshot and appendFirst keeps those items visible
+// while the iterator catches up.
+func (m *Model) streamItemsWithOptions[T any](route string, generation int, iterator mediaprovider.MediaIterator[T], opts streamOptions, apply func(items []*T, appendItems bool)) {
 	stream := &streamControl{done: make(chan struct{}), more: make(chan struct{}, 1)}
 	m.extras.activeStream = stream
 	go func() {
+		for skipped := 0; skipped < opts.skip; skipped++ {
+			select {
+			case <-stream.done:
+				return
+			default:
+			}
+			if iterator.Next() == nil {
+				m.post(func() {
+					if generation != m.loadGeneration || m.route.Peek() != route {
+						return
+					}
+					apply(nil, opts.appendFirst)
+					m.extras.hasMore.Set(false)
+					m.loading.Set(false)
+					if m.extras.activeStream == stream {
+						m.extras.activeStream = nil
+					}
+					m.savePageState(route)
+				})
+				return
+			}
+		}
+
 		first := true
 		for {
 			batch := make([]*T, 0, streamPageSize)
@@ -61,7 +96,7 @@ func (m *Model) streamItems[T any](route string, generation int, iterator mediap
 				batch = append(batch, item)
 			}
 			page := batch
-			appendItems := !first
+			appendItems := opts.appendFirst || !first
 			finishedPage := finished
 			m.post(func() {
 				if generation != m.loadGeneration || m.route.Peek() != route {

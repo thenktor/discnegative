@@ -1,9 +1,13 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
+	mygoUI "github.com/egoist/mygo/ui"
 	"github.com/thenktor/discnegative/backend"
 )
 
@@ -76,6 +80,94 @@ func TestBlueThemeDoesNotInheritGreenAccents(t *testing.T) {
 	requireThemeColor(t, m.color("MenuBackground", true), "#28292e")
 	requireThemeColor(t, m.color("OverlayBackground", false), "#ffffff")
 	requireThemeColor(t, m.color("MenuBackground", false), "#f5f5f5")
+}
+
+func TestDecodeThemeFileValidation(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		content string
+	}{
+		{name: "invalid TOML", content: "not toml"},
+		{name: "missing name", content: "[SupersonicTheme]\nVersion=\"0.2\"\nSupportsDark=true\nSupportsLight=true\n"},
+		{name: "invalid version", content: "[SupersonicTheme]\nName=\"Test\"\nVersion=\"9.9\"\nSupportsDark=true\nSupportsLight=true\n"},
+		{name: "no variants", content: "[SupersonicTheme]\nName=\"Test\"\nVersion=\"0.2\"\nSupportsDark=false\nSupportsLight=false\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := DecodeThemeFile(strings.NewReader(test.content)); err == nil {
+				t.Fatal("invalid theme file was accepted")
+			}
+		})
+	}
+
+	file, err := DecodeThemeFile(strings.NewReader("[SupersonicTheme]\nName=\"Legacy\"\nVersion=\"0.1\"\nSupportsDark=true\nSupportsLight=false\n[DarkColors]\nPrimary=\"#112233\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.DarkColors.Hyperlink != "#112233" {
+		t.Fatalf("legacy hyperlink = %q, want primary color", file.DarkColors.Hyperlink)
+	}
+	if file.SupersonicTheme.SupportsLight {
+		t.Fatal("light support changed while decoding")
+	}
+}
+
+func TestThemeFallbackOrder(t *testing.T) {
+	light := *mygoUI.LightTheme()
+	dark := *mygoUI.DarkTheme()
+	dark.Surface = s.RGB(1, 2, 3)
+	m := &themeManager{
+		loadedFile: &ThemeFile{
+			SupersonicTheme: ThemeFileHeader{SupportsDark: true, SupportsLight: true},
+			DarkColors:      ThemeColors{Primary: "#111111"},
+			LightColors:     ThemeColors{Primary: "#111111"},
+		},
+		defaultFile: &ThemeFile{
+			SupersonicTheme: ThemeFileHeader{SupportsDark: true, SupportsLight: true},
+			DarkColors:      ThemeColors{Primary: "#222222", ScrollBar: "#333333"},
+			LightColors:     ThemeColors{Primary: "#222222", ScrollBar: "#333333"},
+		},
+		lightBase: &light,
+		darkBase:  &dark,
+	}
+	requireThemeColor(t, m.color("Primary", true), "#111111")
+	requireThemeColor(t, m.color("ScrollBar", true), "#333333")
+	requireThemeColor(t, m.color("Button", true), "#28292e")
+	requireThemeColor(t, m.color("ListHeader", true), "#010203")
+}
+
+func TestUserThemeOverridesBundledFile(t *testing.T) {
+	m, _ := newBundledThemeTestManager(t, "blue.toml")
+	content := `[SupersonicTheme]
+Name = "User Blue"
+Version = "0.2"
+SupportsDark = true
+SupportsLight = true
+[DarkColors]
+Primary = "#112233"
+[LightColors]
+Primary = "#445566"
+`
+	if err := os.WriteFile(filepath.Join(m.dir, "blue.toml"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.reload()
+	requireThemeColor(t, m.color("Primary", true), "#112233")
+	requireThemeColor(t, m.color("Primary", false), "#445566")
+	if m.loadedFile.SupersonicTheme.Name != "User Blue" {
+		t.Fatalf("loaded theme = %q, want User Blue", m.loadedFile.SupersonicTheme.Name)
+	}
+}
+
+func TestInvalidUserThemeFallsBackToBundled(t *testing.T) {
+	m, _ := newBundledThemeTestManager(t, "blue.toml")
+	if err := os.WriteFile(filepath.Join(m.dir, "blue.toml"), []byte("not toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.reload()
+	requireThemeColor(t, m.color("Primary", true), "#3737FB")
+	if m.loadedFile.SupersonicTheme.Name != "Blue" {
+		t.Fatalf("fallback theme = %q, want bundled Blue", m.loadedFile.SupersonicTheme.Name)
+	}
 }
 
 func TestSwitchingToBlueRebuildsTheme(t *testing.T) {

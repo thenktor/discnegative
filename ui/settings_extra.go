@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -15,24 +16,30 @@ func (m *Model) settingRow(label string, control func()) {
 	})
 }
 
-func (m *Model) boolSetting(signal *mygoUI.Signal[bool], label string, apply func(bool)) {
-	mygoUI.Checkbox(signal, label).OnChange(func() {
+func (m *Model) boolSetting(signal *mygoUI.Signal[bool], label string, apply func(bool), disabled ...func() bool) {
+	checkbox := mygoUI.Checkbox(signal, label).OnChange(func() {
 		apply(signal.Peek())
 		m.App.SaveConfigFile()
 	})
+	if len(disabled) > 0 {
+		checkbox.Disabled(disabled[0])
+	}
 }
 
-func (m *Model) intSetting(signal *mygoUI.Signal[string], label string, minimum, maximum int, apply func(int)) {
-	mygoUI.TextInput(signal).OnChange(func() {
+func (m *Model) intSetting(signal *mygoUI.Signal[string], label string, minimum, maximum int, apply func(int), disabled ...func() bool) {
+	input := mygoUI.TextInput(signal).OnChange(func() {
 		value, err := strconv.Atoi(signal.Peek())
 		if err != nil {
-			value = minimum
+			return // keep the last valid value while the user is editing
 		}
 		value = min(max(value, minimum), maximum)
 		signal.Set(strconv.Itoa(value))
 		apply(value)
 		m.App.SaveConfigFile()
 	}).Label(label).Style(s.Width(120))
+	if len(disabled) > 0 {
+		input.Disabled(disabled[0])
+	}
 }
 
 func (m *Model) floatSetting(signal *mygoUI.Signal[string], label string, apply func(float64)) {
@@ -47,11 +54,118 @@ func (m *Model) floatSetting(signal *mygoUI.Signal[string], label string, apply 
 	}).Label(label).Style(s.Width(120))
 }
 
-func (m *Model) selectSetting(signal *mygoUI.Signal[string], options []string, label string, apply func(string)) {
-	mygoUI.Select(signal, options).OnChange(func() {
+func (m *Model) selectSetting(signal *mygoUI.Signal[string], options []string, label string, apply func(string), disabled ...func() bool) {
+	selectElement := mygoUI.Select(signal, options).OnChange(func() {
 		apply(signal.Peek())
 		m.App.SaveConfigFile()
 	}).Label(label)
+	if len(disabled) > 0 {
+		selectElement.Disabled(disabled[0])
+	}
+}
+
+func scrobbleTimeSetting(seconds int) string {
+	if seconds < 0 {
+		return ""
+	}
+	return strconv.Itoa(int(math.Round(float64(seconds) / 60)))
+}
+
+func scrobbleMinutesValue(text string) int {
+	value, err := strconv.Atoi(text)
+	if err != nil {
+		return 4
+	}
+	return min(max(value, 0), 99)
+}
+
+func (m *Model) clientDecidesScrobble() bool {
+	if m.App == nil || m.App.ServerManager == nil {
+		return false
+	}
+	server := m.App.ServerManager.GetServer()
+	return server != nil && server.ClientDecidesScrobble()
+}
+
+func (m *Model) scrobbleInputsDisabled() bool {
+	return !m.extras.settingsScrobble.Get() || !m.clientDecidesScrobble()
+}
+
+func (m *Model) scrobbleDurationDisabled() bool {
+	return m.scrobbleInputsDisabled() || !m.extras.settingsScrobbleTimeEnabled.Get()
+}
+
+func (m *Model) applyScrobbleTimeEnabled(enabled bool) {
+	m.extras.settingsScrobbleTimeEnabled.Set(enabled)
+	if !enabled {
+		m.App.Config.Scrobbling.ThresholdTimeSeconds = -1
+		return
+	}
+	minutes := scrobbleMinutesValue(m.extras.settingsScrobbleTime.Peek())
+	m.extras.settingsScrobbleTime.Set(strconv.Itoa(minutes))
+	m.App.Config.Scrobbling.ThresholdTimeSeconds = minutes * 60
+}
+
+func (m *Model) applyScrobbleMinutes(minutes int) {
+	minutes = min(max(minutes, 0), 99)
+	m.App.Config.Scrobbling.ThresholdTimeSeconds = minutes * 60
+}
+
+func (m *Model) applyScrobblePercent(percent int) {
+	m.App.Config.Scrobbling.ThresholdPercent = min(max(percent, 0), 99)
+}
+
+func (m *Model) scrobblingSettings() {
+	m.settingsSection(m.L("Scrobbling"), func() {
+		m.boolSetting(m.extras.settingsScrobble, m.L("Send playback statistics to server"), func(value bool) {
+			m.App.Config.Scrobbling.Enabled = value
+		})
+		m.settingRow(m.L("Scrobble threshold (%)"), func() {
+			m.intSetting(m.extras.settingsScrobblePercent, m.L("Scrobble threshold (%)"), 0, 99, m.applyScrobblePercent, m.scrobbleInputsDisabled)
+		})
+		mygoUI.Row().Style(rowStyle).Children(func() {
+			m.boolSetting(m.extras.settingsScrobbleTimeEnabled, m.L("or when"), m.applyScrobbleTimeEnabled, m.scrobbleInputsDisabled)
+			mygoUI.Text(m.L("Scrobble threshold (minutes)")).Style(s.Grow(1))
+			m.intSetting(m.extras.settingsScrobbleTime, m.L("Scrobble threshold (minutes)"), 0, 99, m.applyScrobbleMinutes, m.scrobbleDurationDisabled)
+		})
+	})
+}
+
+func (m *Model) applyForceRaw(value bool) {
+	m.extras.settingsForceRaw.Set(value)
+	m.App.Config.Transcoding.ForceRawFile = value
+	if value {
+		m.extras.settingsTranscode.Set(false)
+		m.App.Config.Transcoding.RequestTranscode = false
+	}
+}
+
+func (m *Model) applyTranscode(value bool) {
+	m.extras.settingsTranscode.Set(value)
+	m.App.Config.Transcoding.RequestTranscode = value
+	if value {
+		m.extras.settingsForceRaw.Set(false)
+		m.App.Config.Transcoding.ForceRawFile = false
+	}
+}
+
+func (m *Model) transcodingInputsDisabled() bool {
+	return !m.extras.settingsTranscode.Get() || m.extras.settingsForceRaw.Get()
+}
+
+func (m *Model) transcodingSettings() {
+	m.boolSetting(m.extras.settingsForceRaw, m.L("Disable server transcoding"), m.applyForceRaw)
+	m.boolSetting(m.extras.settingsTranscode, m.L("Transcode to"), m.applyTranscode)
+	m.settingRow(m.L("Codec"), func() {
+		m.selectSetting(m.extras.settingsCodec, []string{"opus", "mp3"}, m.L("Codec"), func(value string) {
+			m.App.Config.Transcoding.Codec = value
+		}, m.transcodingInputsDisabled)
+	})
+	m.settingRow(m.L("Max bitrate"), func() {
+		m.selectSetting(m.extras.settingsMaxBitrate, []string{"96", "128", "160", "192", "256", "320"}, m.L("Max bitrate"), func(value string) {
+			m.App.Config.Transcoding.MaxBitRateKBPS, _ = strconv.Atoi(value)
+		}, m.transcodingInputsDisabled)
+	})
 }
 
 func (m *Model) restartRequired() {
@@ -117,22 +231,7 @@ func (m *Model) playbackSettings() {
 				m.restartRequired()
 			})
 		})
-		m.boolSetting(m.extras.settingsForceRaw, m.L("Disable server transcoding"), func(value bool) {
-			m.App.Config.Transcoding.ForceRawFile = value
-		})
-		m.boolSetting(m.extras.settingsTranscode, m.L("Transcode to"), func(value bool) {
-			m.App.Config.Transcoding.RequestTranscode = value
-		})
-		m.settingRow(m.L("Codec"), func() {
-			m.selectSetting(m.extras.settingsCodec, []string{"opus", "mp3"}, m.L("Codec"), func(value string) {
-				m.App.Config.Transcoding.Codec = value
-			})
-		})
-		m.settingRow(m.L("Max bitrate"), func() {
-			m.selectSetting(m.extras.settingsMaxBitrate, []string{"96", "128", "160", "192", "256", "320"}, m.L("Max bitrate"), func(value string) {
-				m.App.Config.Transcoding.MaxBitRateKBPS, _ = strconv.Atoi(value)
-			})
-		})
+		m.transcodingSettings()
 		m.settingRow(m.L("ReplayGain"), func() {
 			m.selectSetting(m.extras.settingsReplayGain, []string{backend.ReplayGainNone, backend.ReplayGainAlbum, backend.ReplayGainTrack, backend.ReplayGainAuto}, m.L("ReplayGain"), func(value string) {
 				m.App.Config.ReplayGain.Mode = value
