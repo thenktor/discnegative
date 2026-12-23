@@ -17,6 +17,8 @@ var availableColumns = []string{
 	"Size", "FileType", "DateAdded", "Path",
 }
 
+const trackHeaderActionWidth = 32
+
 var trackColumnWidths = map[string]float64{
 	"Artist": 180, "Album": 180, "AlbumArtist": 180, "Composer": 180,
 	"Genre": 140, "Time": 56, "Year": 60, "Favorite": 40, "Rating": 100,
@@ -33,6 +35,8 @@ func withTrackSelection[T any, K comparable](list *mygoUI.ListElement[T, K]) *my
 
 func (m *Model) trackColumnLabel(name string) string {
 	switch name {
+	case "Favorite":
+		return m.L("Fav.")
 	case "AlbumArtist":
 		return m.L("Album artist")
 	case "LastPlayed":
@@ -58,21 +62,46 @@ func (m *Model) useCompactTrackRows() bool {
 	return kind == "album"
 }
 
-func (m *Model) trackColumnVisible(name string) bool {
+func (m *Model) trackColumnFeatureDisabled(name string) bool {
 	if name == "Artist" && !m.useCompactTrackRows() {
-		return false // expanded rows always include artist in Title/Artist
-	}
-	if !m.columnVisible(name) {
-		return false
+		return true // expanded rows always include artist in Title/Artist
 	}
 	switch name {
 	case "Favorite":
-		return !m.extras.settingsDisableFavorites.Get()
+		return m.extras.settingsDisableFavorites.Get()
 	case "Rating":
-		return !m.extras.settingsDisableRatings.Get() && m.canRate()
+		return m.extras.settingsDisableRatings.Get() || !m.canRate()
 	default:
-		return true
+		return false
 	}
+}
+
+func (m *Model) trackColumnDisabledReason(name string) string {
+	if name == "Artist" && !m.useCompactTrackRows() {
+		return m.L("Title") + " / " + m.L("Artist")
+	}
+	switch name {
+	case "Favorite":
+		if m.extras.settingsDisableFavorites.Get() {
+			return m.L("Disable favorite (heart) button for tracks")
+		}
+	case "Rating":
+		if m.extras.settingsDisableRatings.Get() {
+			return m.L("Disable 5-star ratings for tracks")
+		}
+		if !m.canRate() {
+			return m.L("Ratings are not supported")
+		}
+	}
+	return ""
+}
+
+func (m *Model) trackColumnVisible(name string) bool {
+	return m.columnVisible(name) && !m.trackColumnFeatureDisabled(name)
+}
+
+func (m *Model) trackColumnVisiblePeek(name string) bool {
+	return m.columnVisiblePeek(name) && !m.trackColumnFeatureDisabled(name)
 }
 
 func (m *Model) trackTitleMinWidth() float64 {
@@ -83,8 +112,8 @@ func (m *Model) trackTitleMinWidth() float64 {
 }
 
 func (m *Model) trackListWidth() float64 {
-	width := 30 + m.trackTitleMinWidth() + 24 // number, title and horizontal padding
-	cells := 2
+	width := 30 + m.trackTitleMinWidth() + 16 + trackHeaderActionWidth // number, title, action and padding
+	cells := 3
 	for _, name := range availableColumns {
 		if !m.trackColumnVisible(name) {
 			continue
@@ -95,11 +124,11 @@ func (m *Model) trackListWidth() float64 {
 	return width + float64(cells-1)*8
 }
 
-func (m *Model) trackListHeader() mygoUI.Element {
+func (m *Model) trackListHeader(width *mygoUI.Signal[float64]) mygoUI.Element {
 	header := mygoUI.Row().Style(
-		s.Width(m.trackListWidth), s.Padding(6, 12), s.Gap(8), s.Align(s.Center),
+		s.Width(width), s.Padding(6, 8), s.Gap(8), s.Align(s.Center),
 		s.Overflow(s.Clip), m.themeBackground("ListHeader"),
-	)
+	).Label("track-header")
 	header.Children(func() {
 		mygoUI.Text("#").Style(s.Width(30), s.FontWeight(s.Bold))
 		title := m.L("Title")
@@ -113,6 +142,7 @@ func (m *Model) trackListHeader() mygoUI.Element {
 				mygoUI.Text(m.trackColumnLabel(name)).Style(s.Width(trackColumnWidths[name]), s.SingleLine(true), s.FontWeight(s.Bold))
 			})
 		}
+		iconMenuButton(iconSort, m.L("Sort"), m.trackSortMenu).Style(s.Width(trackHeaderActionWidth), s.NoShrink(true))
 	})
 	return header
 }

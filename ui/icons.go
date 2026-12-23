@@ -28,6 +28,7 @@ var (
 	iconSettings      = mygoUI.MustParseSVG(res.IconSettingsSVG)
 	iconSearch        = mygoUI.MustParseSVG(res.IconSearchSVG)
 	iconHome          = mygoUI.MustParseSVG(res.IconHomeSVG)
+	iconInfo          = mygoUI.MustParseSVG(res.IconInfoSVG)
 	iconShuffle       = mygoUI.MustParseSVG(res.IconShuffleSVG)
 	iconRepeat        = mygoUI.MustParseSVG(res.IconRepeatSVG)
 	iconRepeatOne     = mygoUI.MustParseSVG(res.IconRepeatOneSVG)

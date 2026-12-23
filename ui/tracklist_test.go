@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -29,12 +30,12 @@ func newTrackListTestModel(route string) *Model {
 func TestTrackListWidthCompactAndExpanded(t *testing.T) {
 	m := newTrackListTestModel(routeTracks)
 	m.extras.columns.Set([]string{"Artist", "Album"})
-	if got := m.trackListWidth(); got != 550 {
-		t.Fatalf("expanded width = %v, want 550", got)
+	if got := m.trackListWidth(); got != 582 {
+		t.Fatalf("expanded width = %v, want 582", got)
 	}
 	m.route.Set("album:1")
-	if got := m.trackListWidth(); got != 638 {
-		t.Fatalf("compact width = %v, want 638", got)
+	if got := m.trackListWidth(); got != 670 {
+		t.Fatalf("compact width = %v, want 670", got)
 	}
 }
 
@@ -159,6 +160,179 @@ func TestTranslatorPluralForms(t *testing.T) {
 	}
 	if got := tr.LPlural("{{.trackCount}} tracks", 2, map[string]string{"trackCount": "2"}); got != "2 tracks" {
 		t.Fatalf("track plural = %q", got)
+	}
+}
+
+func TestTrackListHeaderMatchesViewportAndCells(t *testing.T) {
+	m := newTrackListTestModel(routeTracks)
+	m.extras.columns.Set([]string{"Album", "Time", "Favorite", "Plays"})
+	track := fullTracklistTestTrack()
+	track.Album = "Record"
+	m.tracks.Set([]*mediaprovider.Track{track})
+	tt := mygoUI.NewTester(func() { m.trackList(m.tracks) }, 1200, 400)
+	for range 2 {
+		tt.Frame()
+	}
+
+	header, ok := tt.Find("track-header")
+	if !ok {
+		t.Fatal("track header is missing")
+	}
+	listWidth := m.extras.trackListElement.LayoutBounds().W
+	if diff := header.W - listWidth; diff < -1 || diff > 1 {
+		t.Fatalf("header width = %v, list width = %v", header.W, listWidth)
+	}
+	for _, pair := range []struct{ header, row string }{
+		{header: "Album", row: "Record"},
+		{header: "Time", row: "1:05"},
+		{header: "Fav.", row: "Favorite"},
+		{header: "Plays", row: "7"},
+	} {
+		headerCell, ok := tt.Find(pair.header)
+		if !ok {
+			t.Errorf("header cell %q is missing", pair.header)
+			continue
+		}
+		rowCell, ok := tt.Find(pair.row)
+		if !ok {
+			t.Errorf("row cell %q is missing", pair.row)
+			continue
+		}
+		if diff := headerCell.X - rowCell.X; diff < -1 || diff > 1 {
+			t.Errorf("%s header x = %v, row x = %v", pair.header, headerCell.X, rowCell.X)
+		}
+	}
+}
+
+func TestTrackListHeaderScrollsWithRows(t *testing.T) {
+	m := newTrackListTestModel(routeTracks)
+	track := fullTracklistTestTrack()
+	track.Album = "Record"
+	m.tracks.Set([]*mediaprovider.Track{track})
+	tt := mygoUI.NewTester(func() { m.trackList(m.tracks) }, 400, 300)
+	for range 2 {
+		tt.Frame()
+	}
+	headerBefore, _ := tt.Find("Album")
+	rowBefore, _ := tt.Find("Record")
+	tt.Scroll(mygoUI.Point{X: 100, Y: 100}, 300, 0)
+	tt.Frame()
+	headerAfter, _ := tt.Find("Album")
+	rowAfter, _ := tt.Find("Record")
+	headerDelta := headerBefore.X - headerAfter.X
+	rowDelta := rowBefore.X - rowAfter.X
+	if diff := headerDelta - rowDelta; diff < -1 || diff > 1 {
+		t.Fatalf("header scrolled %v, rows scrolled %v", headerDelta, rowDelta)
+	}
+	header, _ := tt.Find("track-header")
+	wantWidth := max(m.trackListWidth(), float64(m.extras.trackListElement.LayoutBounds().W))
+	if diff := header.W - float32(wantWidth); diff < -1 || diff > 1 {
+		t.Fatalf("header width = %v, want %v", header.W, wantWidth)
+	}
+}
+
+func TestTrackListColumnsAreConfigurable(t *testing.T) {
+	m := newTrackListTestModel(routeTracks)
+	m.extras.columnsOpen = mygoUI.NewSignal(false)
+	m.extras.columns.Set([]string{"Artist", "Album"})
+	saveCalls := 0
+	m.saveConfigFile = func() { saveCalls++ }
+	m.tracks.Set([]*mediaprovider.Track{fullTracklistTestTrack()})
+	tt := mygoUI.NewTester(func() {
+		m.trackList(m.tracks)
+		m.columnsDialog()
+	}, 1000, 600)
+
+	if err := tt.Click("Sort"); err != nil {
+		t.Fatalf("open track sort menu: %v", err)
+	}
+	if !slices.Contains(tt.Menu(), "Columns") {
+		t.Fatal("track header menu has no Columns item")
+	}
+	if err := tt.ChooseMenuItem("Columns"); err != nil {
+		t.Fatalf("open columns dialog: %v", err)
+	}
+	if !m.extras.columnsOpen.Peek() {
+		t.Fatal("columns dialog did not open")
+	}
+	if err := tt.Click("Album artist"); err != nil {
+		t.Fatalf("toggle Album artist column: %v", err)
+	}
+	if !slices.Contains(m.extras.columns.Peek(), "AlbumArtist") || saveCalls != 1 {
+		t.Fatalf("AlbumArtist was not enabled and saved: columns=%v calls=%d", m.extras.columns.Peek(), saveCalls)
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatalf("close columns dialog: %v", err)
+	}
+	if !tt.HasText("Album artist") || !tt.HasText("Album Artist") {
+		t.Fatal("enabled column did not appear in the track header and row")
+	}
+
+	m.extras.columnsOpen.Set(true)
+	tt.Frame()
+	if err := tt.Click("Album artist"); err != nil {
+		t.Fatalf("toggle Album artist column off: %v", err)
+	}
+	if slices.Contains(m.extras.columns.Peek(), "AlbumArtist") || saveCalls != 2 {
+		t.Fatalf("AlbumArtist was not disabled and saved: columns=%v calls=%d", m.extras.columns.Peek(), saveCalls)
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatalf("close columns dialog again: %v", err)
+	}
+	if tt.HasText("Album artist") || tt.HasText("Album Artist") {
+		t.Fatal("disabled column is still visible in the track header or row")
+	}
+}
+
+func TestEveryOptionalColumnTogglesRenderedVisibility(t *testing.T) {
+	for _, name := range availableColumns {
+		t.Run(name, func(t *testing.T) {
+			m := newTrackListTestModel("album:1")
+			m.extras.columns.Set([]string{})
+			m.saveConfigFile = func() {}
+			m.tracks.Set([]*mediaprovider.Track{{ID: "track", Title: "Song"}})
+			tt := mygoUI.NewTester(func() { m.trackList(m.tracks) }, 2500, 300)
+			label := m.trackColumnLabel(name)
+			if tt.HasText(label) {
+				t.Fatalf("column %q is visible before being enabled", label)
+			}
+			m.toggleColumn(name)
+			tt.Frame()
+			if !tt.HasText(label) {
+				t.Fatalf("column %q did not appear after being enabled", label)
+			}
+			m.toggleColumn(name)
+			tt.Frame()
+			if tt.HasText(label) {
+				t.Fatalf("column %q is still visible after being disabled", label)
+			}
+		})
+	}
+}
+
+func TestColumnsDialogDisablesUnavailableFeatures(t *testing.T) {
+	m := newTrackListTestModel(routeTracks)
+	m.extras.columnsOpen = mygoUI.NewSignal(true)
+	m.extras.settingsDisableFavorites.Set(true)
+	m.extras.settingsDisableRatings.Set(true)
+	tt := mygoUI.NewTester(m.columnsDialog, 600, 700)
+	for _, label := range []string{"Fav.", "Rating", "Artist"} {
+		info, ok := tt.AccessNamed(label)
+		if !ok || !info.Disabled {
+			t.Errorf("unavailable column %q is not disabled", label)
+		}
+	}
+	if info, ok := tt.AccessNamed("Artist"); !ok || info.Description != "Title / Artist" {
+		t.Errorf("expanded Artist reason = %q, want Title / Artist", info.Description)
+	}
+	if info, ok := tt.AccessNamed("Album artist"); !ok || info.Disabled {
+		t.Error("available Album artist column is disabled")
+	}
+
+	m.route.Set("album:1")
+	tt.Frame()
+	if info, ok := tt.AccessNamed("Artist"); !ok || info.Disabled {
+		t.Error("compact Artist column did not become available")
 	}
 }
 

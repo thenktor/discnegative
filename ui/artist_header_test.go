@@ -31,6 +31,48 @@ func newArtistHeaderTestModel(t *testing.T) *Model {
 	return m
 }
 
+func TestDetailHeaderTitleAlignsWithCoverAndCompactButtonIsSmall(t *testing.T) {
+	m := newArtistHeaderTestModel(t)
+	m.detailTitle.Set("Paradise Lost")
+	tt := mygoUI.NewTester(func() { m.detailHeader("artist:1") }, 1000, 500)
+	cover, ok := tt.Find("detail-cover")
+	if !ok {
+		t.Fatal("detail cover is missing")
+	}
+	title, ok := tt.Find("Paradise Lost")
+	if !ok {
+		t.Fatal("detail title is missing")
+	}
+	if diff := title.Y - cover.Y; diff < -1 || diff > 1 {
+		t.Fatalf("title y = %v, cover y = %v; title wastes vertical space", title.Y, cover.Y)
+	}
+
+	header, _ := tt.Find("detail-header")
+	tt.MoveTo(mygoUI.Point{X: header.X + 20, Y: header.Y + 20})
+	tt.Frame()
+	button, ok := tt.Find("Compact header")
+	if !ok {
+		t.Fatal("compact header button is missing on hover")
+	}
+	if button.W > 20 || button.H > 20 {
+		t.Fatalf("compact header button is too large: %+v", button)
+	}
+	if button.X < header.X || button.X+button.W > header.X+header.W+1 {
+		t.Fatalf("compact header button lies outside the header: button %+v header %+v", button, header)
+	}
+	topGap := button.Y - header.Y
+	rightGap := header.X + header.W - (button.X + button.W)
+	if diff := topGap - rightGap; diff < -1 || diff > 1 {
+		t.Fatalf("compact header insets differ: top %v, right %v (button %+v header %+v)", topGap, rightGap, button, header)
+	}
+	if diff := topGap - compactHeaderInset; diff < -1 || diff > 1 {
+		t.Fatalf("compact header top inset = %v, want %v", topGap, compactHeaderInset)
+	}
+	if button.X+button.W > 1000 {
+		t.Fatalf("compact header button protrudes past the page: button %+v header %+v", button, header)
+	}
+}
+
 func TestArtistHeaderPlaceholderPreventsLoadShift(t *testing.T) {
 	m := newArtistHeaderTestModel(t)
 	tt := mygoUI.NewTester(func() {

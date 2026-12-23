@@ -140,7 +140,8 @@ func (m *Model) showDiscHeader(track *mediaprovider.Track) bool {
 
 func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 	filtered := m.filteredTracks(items)
-	header := m.trackListHeader()
+	headerWidth := mygoUI.NewSignal(m.trackListWidth())
+	header := m.trackListHeader(headerWidth)
 	list := mygoUI.List(filtered, func(track *mediaprovider.Track) string { return track.ID },
 		func(track *mediaprovider.Track, r mygoUI.ListRow) {
 			r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.trackMenu(menu, track) })
@@ -157,6 +158,7 @@ func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 							m.trackCell(track, name)
 						})
 					}
+					mygoUI.Box().Style(s.Width(trackHeaderActionWidth), s.NoShrink(true))
 				})
 			})
 		}).EstimatedRowHeight(56).
@@ -166,6 +168,12 @@ func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 		NearEnd(20).EndReached(func(int) { m.loadMore() }).
 		Label(m.L("Tracks")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
 	list.RowWidth(m.trackListWidth).ScrollWith(header)
+	mygoUI.AfterFrame(func() {
+		// Rows grow to the viewport when it is wider than their minimum width.
+		// The header must grow by exactly the same amount so that Title/Artist
+		// and every following column stay aligned with their cells.
+		headerWidth.Set(max(m.trackListWidth(), float64(list.LayoutBounds().W)))
+	})
 	withTrackSelection(list)
 	m.extras.trackListElement = list
 	if kind, _, _ := strings.Cut(m.route.Peek(), ":"); kind == "playlist" && m.extras.pageQuery.Peek() == "" && m.extras.trackSort.Peek() == "" {
@@ -331,22 +339,33 @@ func (m *Model) searchResultList() {
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 
+func rightTabIndexForName(name string) int {
+	if name == "lyrics" {
+		return 1
+	}
+	return 0
+}
+
 func (m *Model) rightPanel() {
+	tabIndex := mygoUI.NewSignal(rightTabIndexForName(m.rightTab.Peek()))
+	mygoUI.Effect(func() {
+		tabIndex.Set(rightTabIndexForName(m.rightTab.Get()))
+	})
 	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
-		mygoUI.Row().Style(s.Width(s.Fill), s.Padding(0, 8)).Children(func() {
-			m.tabLink(m.L("Play Queue"), func() bool { return m.rightTab.Get() == "queue" }, func() { m.rightTab.Set("queue") })
-			m.tabLink(m.L("Lyrics"), func() bool { return m.rightTab.Get() == "lyrics" }, func() {
-				m.rightTab.Set("lyrics")
-				m.fetchLyrics()
+		mygoUI.Tabs(tabIndex, m.L("Play Queue"), m.L("Lyrics")).
+			Style(s.Width(s.Fill), s.Padding(0, 8)).
+			OnChange(func() {
+				if tabIndex.Peek() == 1 {
+					m.rightTab.Set("lyrics")
+					m.fetchLyrics()
+				} else {
+					m.rightTab.Set("queue")
+				}
 			})
-		})
 		mygoUI.Divider()
-		mygoUI.DynamicOn(m.rightTab.Get, func(tab string) {
-			if tab == "lyrics" {
-				m.lyricsView()
-			} else {
-				m.queueList()
-			}
-		})
+		mygoUI.TabPanels(tabIndex,
+			m.queueList,
+			m.lyricsView,
+		).Style(s.Grow(1), s.MinHeight(0))
 	})
 }

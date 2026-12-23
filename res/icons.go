@@ -58,6 +58,11 @@ var IconSearchSVG []byte
 //go:embed icons/ui/home.svg
 var IconHomeSVG []byte
 
+// Info icon from Fyne's bundled icon set (BSD-3-Clause; see licenses/BSDLICENSE).
+//
+//go:embed icons/ui/info.svg
+var IconInfoSVG []byte
+
 // Existing DiscNegative icon assets.
 //
 //go:embed icons/remix_design/shuffle.svg

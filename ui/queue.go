@@ -207,7 +207,8 @@ func (m *Model) queueItemMenuMode(menu *mygoUI.Menu, item queueItem, allowRemove
 		track := tracks[0]
 		menu.Item(m.L("Play song radio")).OnClick(func() { m.playSongRadio(track) })
 		menu.Item(m.L("Add to playlist") + "…").OnClick(func() { m.openPlaylistPicker(trackIDs(tracks)) })
-		menu.Item(m.L("Show info") + "…").Disabled(len(tracks) != 1).OnClick(func() { m.showTrackInfo(track) })
+		menu.Item(m.L("Show info")).Disabled(len(tracks) != 1).OnClick(func() { m.showTrackInfo(track) })
+		menu.Item(m.L("Show cover artwork")).Disabled(len(tracks) != 1 || track.CoverArtID == "").OnClick(func() { m.showCover(track.CoverArtID) })
 		m.addShareMenuItem(menu, track.ID, "track", len(tracks) != 1)
 		if !m.extras.settingsDisableFavorites.Peek() {
 			menu.Item(m.L("Set favorite")).OnClick(func() { m.setTrackFavorite(tracks, true) })
@@ -248,8 +249,8 @@ func (m *Model) queueRow(item queueItem, r mygoUI.ListRow, related bool) {
 				mygoUI.Text(fmt.Sprintf("%d", item.Index+1)).Style(s.TextAlign(s.Center))
 			})
 		})
-		m.coverView(func() string { return meta.CoverArtID }, itemCoverPlaceholder(item.Item),
-			func() { m.showCover(meta.CoverArtID) }, nil).Style(s.Width(52), s.Height(52), s.NoShrink(true))
+		m.coverView(func() string { return meta.CoverArtID }, itemCoverPlaceholder(item.Item), nil, nil).
+			Label(meta.Name+" "+m.L("Cover")).Style(s.Width(52), s.Height(52), s.NoShrink(true))
 		mygoUI.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			mygoUI.Text(meta.Name).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
 				current := m.nowPlaying.Get()
@@ -430,26 +431,42 @@ func (m *Model) seekToLyric(index int) {
 }
 
 func (m *Model) lyricsView() {
+	hasLyrics := func() bool { return len(m.lyricItems()()) > 0 }
 	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
-		list := mygoUI.List(m.lyricItems(), func(line lyricLineItem) int { return line.Index },
-			func(line lyricLineItem, r mygoUI.ListRow) {
-				r.Element().OnClick(func() { m.seekToLyric(line.Index) })
-				mygoUI.Text(line.Text).Style(s.Width(s.Fill), s.Padding(6, 12), s.FontSize(fyneSubHeadingSize), m.themeText("InactiveLyric"), s.Dynamic(func() s.Attr {
-					if m.extras.currentLyric.Get() == line.Index {
-						return s.Of(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.Background(s.Palette.SurfacePressed))
-					}
-					return s.Attr{}
-				}))
-			}).EstimatedRowHeight(34).
-			OnActivate(func(line lyricLineItem) { m.seekToLyric(line.Index) }).
-			RowLabel(func(line lyricLineItem) string { return line.Text }).
-			Label(m.L("Lyrics")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-		m.extras.lyricsListElement = list
-		list.Children(func() {
-			mygoUI.Show(func() bool { return !m.lyricsLoad.Get() }, func() {
-				mygoUI.Text(m.L("Lyrics not available")).Style(s.Padding(20), mutedStyle)
+		mygoUI.Show(hasLyrics, func() {
+			list := mygoUI.List(m.lyricItems(), func(line lyricLineItem) int { return line.Index },
+				func(line lyricLineItem, r mygoUI.ListRow) {
+					r.Element().OnClick(func() { m.seekToLyric(line.Index) })
+					mygoUI.Text(line.Text).Style(s.Width(s.Fill), s.Padding(6, 12), s.FontSize(fyneSubHeadingSize), m.themeText("InactiveLyric"), s.Dynamic(func() s.Attr {
+						if m.extras.currentLyric.Get() == line.Index {
+							return s.Of(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.Background(s.Palette.SurfacePressed))
+						}
+						return s.Attr{}
+					}))
+				}).EstimatedRowHeight(34).
+				OnActivate(func(line lyricLineItem) { m.seekToLyric(line.Index) }).
+				RowLabel(func(line lyricLineItem) string { return line.Text }).
+				Label(m.L("Lyrics")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+			m.extras.lyricsListElement = list
+			list.TrackScroll(m.extras.lyricsScroll)
+		})
+		mygoUI.Show(func() bool { return m.lyricsLoad.Get() && !hasLyrics() }, func() {
+			m.extras.lyricsListElement = nil
+			mygoUI.Box().Style(fillStyle, s.Align(s.Center), s.Justify(s.Center)).Label("lyrics-loading").Children(func() {
+				mygoUI.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Label("lyrics-loading-content").Children(func() {
+					mygoUI.Spinner().Label(m.L("Loading lyrics")).Style(s.Width(20), s.Height(20))
+					mygoUI.Text(m.L("Loading lyrics")).Style(s.FontSize(fyneSubHeadingSize), s.TextColor(s.Palette.TextMuted), s.NoWrap(true)).Label("lyrics-loading-message")
+				})
 			})
 		})
-		list.TrackScroll(m.extras.lyricsScroll)
+		mygoUI.Show(func() bool { return !m.lyricsLoad.Get() && !hasLyrics() }, func() {
+			m.extras.lyricsListElement = nil
+			mygoUI.Box().Style(fillStyle, s.Align(s.Center), s.Justify(s.Center)).Label("lyrics-empty").Children(func() {
+				mygoUI.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Label("lyrics-empty-content").Children(func() {
+					mygoUI.Icon(iconInfo).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.TextMuted)).Label("lyrics-empty-icon")
+					mygoUI.Text(m.L("Lyrics not available")).Style(s.FontSize(fyneSubHeadingSize), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.NoWrap(true)).Label("lyrics-empty-message")
+				})
+			})
+		})
 	})
 }

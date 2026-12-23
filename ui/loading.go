@@ -65,6 +65,10 @@ func (m *Model) emptyCollectionMessage(text string) {
 // A generation and the route are checked when the result arrives so a slow
 // response cannot replace a page the user has already navigated away from.
 func (m *Model) loadRoute(route string) {
+	if m.loadRouteFunc != nil {
+		m.loadRouteFunc(route)
+		return
+	}
 	m.loadRouteWithOptions(route, streamOptions{})
 }
 

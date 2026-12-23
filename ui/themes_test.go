@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -167,6 +168,45 @@ func TestInvalidUserThemeFallsBackToBundled(t *testing.T) {
 	requireThemeColor(t, m.color("Primary", true), "#3737FB")
 	if m.loadedFile.SupersonicTheme.Name != "Blue" {
 		t.Fatalf("fallback theme = %q, want bundled Blue", m.loadedFile.SupersonicTheme.Name)
+	}
+}
+
+func luminanceChannel(value uint8) float64 {
+	channel := float64(value) / 255
+	if channel <= 0.04045 {
+		return channel / 12.92
+	}
+	return math.Pow((channel+0.055)/1.055, 2.4)
+}
+
+func relativeLuminance(color s.Color) float64 {
+	return 0.2126*luminanceChannel(color.R) + 0.7152*luminanceChannel(color.G) + 0.0722*luminanceChannel(color.B)
+}
+
+func contrastRatio(a, b s.Color) float64 {
+	la, lb := relativeLuminance(a), relativeLuminance(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+func TestInactiveLyricContrast(t *testing.T) {
+	m, _ := newBundledThemeTestManager(t, "")
+	for _, dark := range []bool{true, false} {
+		foreground := m.color("Foreground", dark)
+		disabled := m.color("Disabled", dark)
+		background := m.color("PageBackground", dark)
+		before := blendThemeColors(foreground, disabled, 0.33)
+		after := m.color("InactiveLyric", dark)
+		beforeRatio := contrastRatio(before, background)
+		afterRatio := contrastRatio(after, background)
+		if afterRatio <= beforeRatio {
+			t.Errorf("dark=%v: contrast did not improve: before %v, after %v", dark, beforeRatio, afterRatio)
+		}
+		if afterRatio < 4.5 {
+			t.Errorf("dark=%v: contrast = %v, want at least 4.5", dark, afterRatio)
+		}
 	}
 }
 

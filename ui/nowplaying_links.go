@@ -157,6 +157,30 @@ func (m *Model) nowPlayingContentCard() {
 }
 
 func (m *Model) nowPlayingMenu(menu *mygoUI.Menu) {
+	hasTrackActions := false
+	if track := m.currentTrack(); track != nil {
+		if !m.extras.settingsDisableFavorites.Peek() {
+			menu.Item(m.L("Set favorite")).OnClick(func() { m.setTrackFavorite([]*mediaprovider.Track{track}, true) })
+			menu.Item(m.L("Unset favorite")).OnClick(func() { m.setTrackFavorite([]*mediaprovider.Track{track}, false) })
+			hasTrackActions = true
+		}
+		if m.canRate() && !m.extras.settingsDisableRatings.Peek() {
+			menu.Submenu(m.L("Set rating"), func(sub *mygoUI.Menu) {
+				for rating := 0; rating <= 5; rating++ {
+					rating := rating
+					label := fmt.Sprintf("%d", rating)
+					if rating == 0 {
+						label = m.L("none")
+					}
+					sub.Item(label).OnClick(func() { m.setTrackRating([]*mediaprovider.Track{track}, rating) })
+				}
+			})
+			hasTrackActions = true
+		}
+	}
+	if hasTrackActions {
+		menu.Separator()
+	}
 	menu.Item(m.L("Add to playlist") + "…").OnClick(func() {
 		if track := m.currentTrack(); track != nil {
 			m.openPlaylistPicker([]string{track.ID})

@@ -109,6 +109,7 @@ type Model struct {
 	openSearchResultFunc func(*mediaprovider.SearchResult)
 	navigateFunc         func(string)
 	openExternalFunc     func(string)
+	loadRouteFunc        func(string)
 	queue                *mygoUI.Signal[[]queueItem]
 	playing              *mygoUI.Signal[bool]
 	position             *mygoUI.Signal[float64]

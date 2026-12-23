@@ -385,10 +385,12 @@ func (m *themeManager) makeTheme(dark bool) *mygoUI.Theme {
 	return &t
 }
 
+const inactiveLyricForegroundFraction = 0.65
+
 func (m *themeManager) color(name string, dark bool) s.Color {
 	switch name {
 	case "InactiveLyric":
-		return blendThemeColors(m.color("Foreground", dark), m.color("Disabled", dark), 0.33)
+		return blendThemeColors(m.color("Foreground", dark), m.color("Disabled", dark), inactiveLyricForegroundFraction)
 	case "IconButton":
 		foreground := m.color("Foreground", dark)
 		if dark {

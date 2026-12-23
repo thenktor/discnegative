@@ -41,11 +41,7 @@ func (m *Model) showUpdate(tag string) {
 }
 
 func (m *Model) saveUpdateConfig() {
-	if m.saveConfigFile != nil {
-		m.saveConfigFile()
-		return
-	}
-	m.App.SaveConfigFile()
+	m.saveConfig()
 }
 
 func (m *Model) handleUpdatedVersionFound(tag string) {

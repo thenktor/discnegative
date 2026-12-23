@@ -1,11 +1,76 @@
 package ui
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	mygoUI "github.com/egoist/mygo/ui"
 	"github.com/thenktor/discnegative/backend/mediaprovider"
 )
+
+func TestSimilarArtistDisplayNameLimit(t *testing.T) {
+	exact := strings.Repeat("A", 24)
+	if got := similarArtistDisplayName(exact); got != exact {
+		t.Fatalf("24-rune name was shortened: %q", got)
+	}
+	long := strings.Repeat("A", 25)
+	want := strings.Repeat("A", 23) + "…"
+	if got := similarArtistDisplayName(long); got != want {
+		t.Fatalf("25-rune name = %q, want %q", got, want)
+	} else if utf8.RuneCountInString(got) != 24 {
+		t.Fatalf("truncated name has %d runes, want 24", utf8.RuneCountInString(got))
+	}
+	unicodeName := strings.Repeat("Ä", 25)
+	if got, want := similarArtistDisplayName(unicodeName), strings.Repeat("Ä", 23)+"…"; got != want {
+		t.Fatalf("Unicode name = %q, want %q", got, want)
+	}
+	if got := similarArtistDisplayName("Short"); got != "Short" {
+		t.Fatalf("short name changed to %q", got)
+	}
+}
+
+func TestSimilarArtistNamesTruncateOnlyAbove24Runes(t *testing.T) {
+	m := newInfoLinksTestModel()
+	exact := strings.Repeat("B", 24)
+	long := strings.Repeat("L", 25)
+	m.extras.detailArtistInfo.Set(&mediaprovider.ArtistInfo{SimilarArtists: []*mediaprovider.Artist{
+		{ID: "exact", Name: exact},
+		{ID: "long", Name: long},
+	}})
+	tt := mygoUI.NewTester(func() { m.artistByline(&mediaprovider.Artist{}) }, 1000, 300)
+	if !tt.HasText(exact) {
+		t.Fatal("24-rune artist name is not shown in full")
+	}
+	if tt.HasText(long) {
+		t.Fatal("25-rune artist name was not shortened")
+	}
+	truncated := strings.Repeat("L", 23) + "…"
+	if !tt.HasText(truncated) {
+		t.Fatal("truncated artist name is missing")
+	}
+	if row, ok := tt.Find("artist-similar"); !ok || row.H != 20 {
+		t.Fatalf("similar-artists row height changed: %+v", row)
+	}
+}
+
+func TestArtistBiographyReservesScrollbarSpace(t *testing.T) {
+	m := newInfoLinksTestModel()
+	m.extras.detailArtistInfo.Set(&mediaprovider.ArtistInfo{Biography: strings.Repeat("Long biography text ", 200)})
+	tt := mygoUI.NewTester(func() { m.artistByline(&mediaprovider.Artist{}) }, 600, 300)
+	scroll, ok := tt.Find("artist-biography")
+	if !ok {
+		t.Fatal("biography scroll view is missing")
+	}
+	text, ok := tt.Find("artist-biography-text")
+	if !ok {
+		t.Fatal("biography text is missing")
+	}
+	remaining := scroll.X + scroll.W - (text.X + text.W)
+	if remaining < artistBiographyScrollbarReserve {
+		t.Fatalf("biography text reaches into the scrollbar: only %v DIP remain, want %v", remaining, artistBiographyScrollbarReserve)
+	}
+}
 
 func TestArtistBylinePlaceholderKeepsLayout(t *testing.T) {
 	m := newNowPlayingLayoutModel(t)

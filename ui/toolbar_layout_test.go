@@ -40,6 +40,38 @@ func TestToolbarGroupsCenterNavigation(t *testing.T) {
 	}
 }
 
+func TestToolbarHeightIsCompact(t *testing.T) {
+	m := newPageStateTestModel()
+	tt := mygoUI.NewTester(m.toolbar, 1200, 140)
+	toolbar, ok := tt.Find("toolbar")
+	if !ok {
+		t.Fatal("toolbar is missing")
+	}
+	if toolbar.H != 40 {
+		t.Fatalf("toolbar height = %v, want 40", toolbar.H)
+	}
+	center, ok := tt.Find("toolbar-center")
+	if !ok {
+		t.Fatal("center toolbar group is missing")
+	}
+	toolbarMiddle := toolbar.Y + toolbar.H/2
+	centerMiddle := center.Y + center.H/2
+	if diff := centerMiddle - toolbarMiddle; diff < -1 || diff > 1 {
+		t.Fatalf("center group is not vertically centered: toolbar middle %v, group middle %v", toolbarMiddle, centerMiddle)
+	}
+}
+
+func TestToolbarHasNoGlobalSearchInput(t *testing.T) {
+	m := newPageStateTestModel()
+	tt := mygoUI.NewTester(m.toolbar, 1400, 140)
+	if _, ok := tt.AccessByRole(mygoUI.RoleTextField, "Search Everywhere"); ok {
+		t.Fatal("global search text field is still present in the toolbar")
+	}
+	if _, ok := tt.Find("Search Everywhere"); !ok {
+		t.Fatal("quick search icon is missing")
+	}
+}
+
 func TestToolbarButtonOrder(t *testing.T) {
 	m := newPageStateTestModel()
 	tt := mygoUI.NewTester(m.toolbar, 1400, 140)

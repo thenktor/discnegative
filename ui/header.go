@@ -33,14 +33,10 @@ func (m *Model) collectionHeader(route string) {
 
 func (m *Model) detailHeader(route string) {
 	mygoUI.Column().Style(s.Width(s.Fill)).Children(func() {
-		mygoUI.Row().Group().Style(s.Width(s.Fill), s.Margin(12), s.Padding(12, 16), s.Gap(16), s.Align(s.Start), m.themeBackground("PageHeader"), s.Radius(8)).Children(func() {
+		mygoUI.Row().Group().Style(s.Width(s.Fill), s.Margin(12), s.Padding(12, 16), s.Gap(16), s.Align(s.Start), s.Position(s.Relative), m.themeBackground("PageHeader"), s.Radius(8)).
+			Label("detail-header").Children(func() {
 			m.detailCover()
 			mygoUI.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8)).Children(func() {
-				mygoUI.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
-					dynamicIconButton(m.compactHeaderIcon, m.L("Compact header"), func() { m.toggleCompactHeader(route) }).
-						Disabled(func() bool { return m.detailTitle.Get() == "" }).
-						Style(s.Invisible(true), s.GroupHover(s.Invisible(false)))
-				})
 				mygoUI.Text(func() string {
 					if title := m.detailTitle.Get(); title != "" {
 						return title
@@ -55,6 +51,7 @@ func (m *Model) detailHeader(route string) {
 				})
 				m.detailActions(route)
 			})
+			m.compactHeaderButton(route)
 		})
 		mygoUI.Row().Style(s.Width(s.Fill), s.Padding(4, 16, 8, 16)).Children(func() {
 			m.pageSearchField(route)
@@ -62,9 +59,26 @@ func (m *Model) detailHeader(route string) {
 	})
 }
 
+const compactHeaderInset = 16 // identical inset from the header's top and right edges
+
+func (m *Model) compactHeaderButton(route string) mygoUI.Element {
+	return mygoUI.ButtonBase().Label(m.L("Compact header")).Tooltip(m.L("Compact header")).
+		OnClick(func() { m.toggleCompactHeader(route) }).
+		Disabled(func() bool { return m.detailTitle.Get() == "" }).
+		Style(
+			s.Position(s.Absolute), s.Top(compactHeaderInset), s.Right(compactHeaderInset), s.Padding(2), s.Radius(4),
+			s.Invisible(true), s.GroupHover(s.Invisible(false)),
+			s.Hover(s.Background(s.Palette.SurfacePressed)),
+		).Children(func() {
+		mygoUI.Dynamic(func() {
+			mygoUI.Icon(m.compactHeaderIcon()).Style(s.Width(14), s.Height(14))
+		})
+	})
+}
+
 func (m *Model) detailCover() {
 	mygoUI.Show(func() bool { return m.extras.detailArtistImage.Get() != nil }, func() {
-		mygoUI.Image(m.extras.detailArtistImage).Fit(mygoUI.Cover).Style(m.detailCoverStyle()).OnClick(m.showDetailImage)
+		mygoUI.Image(m.extras.detailArtistImage).Fit(mygoUI.Cover).Style(m.detailCoverStyle()).OnClick(m.showDetailImage).Label("detail-cover")
 	}, func() {
 		kind, _, _ := strings.Cut(m.route.Peek(), ":")
 		placeholder := iconDisc
@@ -78,7 +92,7 @@ func (m *Model) detailCover() {
 			return
 		}
 		m.coverView(func() string { return m.detailCoverID.Get() }, placeholder, m.showDetailImage, nil).
-			Style(m.detailCoverStyle())
+			Style(m.detailCoverStyle()).Label("detail-cover")
 	})
 }
 

@@ -68,7 +68,7 @@ func (m *Model) playerNowPlayingCard() {
 		mygoUI.Dynamic(func() {
 			item := m.nowPlaying.Get()
 			m.coverView(func() string { return m.nowCoverID.Get() }, itemCoverPlaceholder(item),
-				func() { m.navigate(routeNowPlaying) }, nil).Style(s.Width(64), s.Height(64), s.NoShrink(true))
+				func() { m.navigate(routeNowPlaying) }, nil).Style(s.Width(85), s.Height(85), s.NoShrink(true)).Label("player-cover")
 		})
 		mygoUI.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			mygoUI.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
@@ -99,28 +99,6 @@ func (m *Model) playerNowPlayingCard() {
 					} else if label != "" {
 						mygoUI.Text(label).Style(s.FontSize(fyneTextSize))
 					}
-				})
-			})
-			mygoUI.Show(func() bool {
-				return nowPlayingActionsVisible(m.nowPlaying.Get(), m.extras.settingsDisableFavorites.Get(), m.extras.settingsDisableRatings.Get(), m.canRate())
-			}, func() {
-				mygoUI.Row().Style(s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
-					mygoUI.Show(func() bool {
-						_, ok := m.nowPlaying.Get().(*mediaprovider.Track)
-						return ok && !m.extras.settingsDisableFavorites.Get()
-					}, func() {
-						dynamicIconButton(m.nowPlayingFavoriteIcon, m.L("Favorite"), m.toggleNowPlayingFavorite)
-					})
-					mygoUI.Show(func() bool {
-						_, ok := m.nowPlaying.Get().(*mediaprovider.Track)
-						return ok && m.canRate() && !m.extras.settingsDisableRatings.Get()
-					}, func() {
-						mygoUI.Dynamic(func() {
-							if track, ok := m.nowPlaying.Get().(*mediaprovider.Track); ok {
-								m.trackRatingControl(track)
-							}
-						})
-					})
 				})
 			})
 		})

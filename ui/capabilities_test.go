@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/url"
+	"slices"
 	"testing"
 
 	mygoUI "github.com/egoist/mygo/ui"
@@ -97,13 +98,29 @@ func TestMultiSelectInfoAndShareAreDisabled(t *testing.T) {
 	}
 }
 
-func TestPlayerNowPlayingCardHasDirectControls(t *testing.T) {
+func TestPlayerNowPlayingCardUsesMenuAndLargerCover(t *testing.T) {
 	m := newTrackListTestModel(routeNowPlaying)
 	m.nowPlaying.Set(fullTracklistTestTrack())
 	tt := mygoUI.NewTester(m.playerNowPlayingCard, 700, 300)
+	cover, ok := tt.Find("player-cover")
+	if !ok {
+		t.Fatal("player cover is missing")
+	}
+	if cover.W != 85 || cover.H != 85 {
+		t.Fatalf("player cover size = %vx%v, want 85x85", cover.W, cover.H)
+	}
 	for _, label := range []string{"Favorite", "Set rating 1", "Set rating 5"} {
-		if _, ok := tt.Find(label); !ok {
-			t.Errorf("player control %q is missing", label)
+		if _, ok := tt.Find(label); ok {
+			t.Errorf("direct player control %q is still visible", label)
+		}
+	}
+
+	if err := tt.Click("Actions"); err != nil {
+		t.Fatalf("open player actions menu: %v", err)
+	}
+	for _, label := range []string{"Set favorite", "Unset favorite", "Set rating"} {
+		if !slices.Contains(tt.Menu(), label) {
+			t.Errorf("player menu item %q is missing from %v", label, tt.Menu())
 		}
 	}
 }

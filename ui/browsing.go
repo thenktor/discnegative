@@ -69,6 +69,14 @@ func (m *Model) toggleColumn(name string) {
 	m.rememberPageControls(m.route.Peek())
 }
 
+func (m *Model) saveConfig() {
+	if m.saveConfigFile != nil {
+		m.saveConfigFile()
+		return
+	}
+	m.App.SaveConfigFile()
+}
+
 func (m *Model) saveColumnConfig() {
 	columns := m.extras.columns.Peek()
 	kind, _, _ := strings.Cut(m.route.Peek(), ":")
@@ -84,7 +92,7 @@ func (m *Model) saveColumnConfig() {
 	default:
 		m.App.Config.TracksPage.TracklistColumns = columns
 	}
-	m.App.SaveConfigFile()
+	m.saveConfig()
 }
 
 func (m *Model) sortMenu(label string, options []string, selected *mygoUI.Signal[string], apply func(string)) {
@@ -157,11 +165,31 @@ func (m *Model) viewModeButtons() {
 	})
 }
 
+func isLocalFilterRoute(route string) bool {
+	kind, _, _ := strings.Cut(route, ":")
+	switch kind {
+	case routeGenres, routeRadios, routePlaylists, routeSearch, "album", "artist", "playlist":
+		return true
+	default:
+		return false
+	}
+}
+
 func (m *Model) pageSearchField(route string) {
 	m.pageSearchRoute = route
-	mygoUI.TextInput(m.extras.pageQuery).Placeholder(m.L("Search page")).
-		OnChange(func() { m.pageSearchChanged(route) }).OnSubmit(func() { m.loadRoute(route) }).
-		Label(m.L("Search page")).Ref(&m.pageSearchInput).Style(s.Width(220))
+	label := m.L("Search page")
+	if isLocalFilterRoute(route) {
+		label = m.L("Filter")
+	}
+	mygoUI.SearchField(m.extras.pageQuery).Placeholder(label).
+		OnChange(func() { m.pageSearchChanged(route) }).OnSubmit(func() {
+		if isLocalFilterRoute(route) {
+			m.savePageState(route)
+			return
+		}
+		m.loadRoute(route)
+	}).
+		Label(label).Ref(&m.pageSearchInput).Style(s.Width(220))
 }
 
 func (m *Model) browsingControls(route string) {
@@ -276,9 +304,7 @@ func (m *Model) pageSearchChanged(route string) {
 		}
 		state.searchBase = base
 	}
-	kind, _, _ := strings.Cut(route, ":")
-	switch kind {
-	case routeGenres, routeRadios, routePlaylists, routeSearch:
+	if isLocalFilterRoute(route) {
 		// These pages filter their complete local result set. Avoid a server
 		// round trip on every keystroke while retaining the search snapshot.
 		m.savePageState(route)
@@ -770,8 +796,10 @@ func (m *Model) columnsDialog() {
 			mygoUI.Text(m.L("Columns")).Style(s.FontSize(22), s.FontWeight(s.Bold))
 			for _, name := range availableColumns {
 				name := name
-				visible := mygoUI.NewSignal(m.columnVisiblePeek(name))
-				mygoUI.Checkbox(visible, m.trackColumnLabel(name)).OnChange(func() { m.toggleColumn(name) })
+				visible := mygoUI.NewSignal(m.trackColumnVisiblePeek(name))
+				mygoUI.Checkbox(visible, m.trackColumnLabel(name)).OnChange(func() { m.toggleColumn(name) }).
+					Disabled(func() bool { return m.trackColumnDisabledReason(name) != "" }).
+					Tooltip(func() string { return m.trackColumnDisabledReason(name) })
 			}
 			mygoUI.PrimaryButton(m.L("Close")).OnClick(func() { m.extras.columnsOpen.Set(false) })
 		})
