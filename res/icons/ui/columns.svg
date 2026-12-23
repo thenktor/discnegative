@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg width="800px" height="800px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+<g id="columns">
+	<rect x="7" y="8" width="6" height="32" rx="2"/>
+	<rect x="21" y="8" width="6" height="32" rx="2"/>
+	<rect x="35" y="8" width="6" height="32" rx="2"/>
+</g>
+</svg>

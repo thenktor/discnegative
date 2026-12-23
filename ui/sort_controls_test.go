@@ -7,6 +7,20 @@ import (
 	mygoUI "github.com/egoist/mygo/ui"
 )
 
+func requireVisibleIconPixels(t *testing.T, tt *mygoUI.Tester, rect mygoUI.Rect) {
+	t.Helper()
+	colors := make(map[[4]uint8]struct{})
+	for y := int(rect.Y); y < int(rect.Y+rect.H+0.999); y++ {
+		for x := int(rect.X); x < int(rect.X+rect.W+0.999); x++ {
+			pixel := tt.Image().RGBAAt(x, y)
+			colors[[4]uint8{pixel.R, pixel.G, pixel.B, pixel.A}] = struct{}{}
+		}
+	}
+	if len(colors) < 2 {
+		t.Fatal("button has no visible icon pixels")
+	}
+}
+
 func TestSortMenuUsesIconButton(t *testing.T) {
 	m := newPageStateTestModel()
 	tt := mygoUI.NewTester(func() {
@@ -24,16 +38,7 @@ func TestSortMenuUsesIconButton(t *testing.T) {
 	if _, ok := tt.AccessByRole(mygoUI.RoleText, "Sort"); ok {
 		t.Fatal("sort button still renders a visible text label")
 	}
-	colors := make(map[[4]uint8]struct{})
-	for y := int(button.Bounds.Y); y < int(button.Bounds.Y+button.Bounds.H+0.999); y++ {
-		for x := int(button.Bounds.X); x < int(button.Bounds.X+button.Bounds.W+0.999); x++ {
-			pixel := tt.Image().RGBAAt(x, y)
-			colors[[4]uint8{pixel.R, pixel.G, pixel.B, pixel.A}] = struct{}{}
-		}
-	}
-	if len(colors) < 2 {
-		t.Fatal("sort button has no visible icon pixels")
-	}
+	requireVisibleIconPixels(t, tt, button.Bounds)
 	if err := tt.Click("Sort"); err != nil {
 		t.Fatalf("open sort menu: %v", err)
 	}

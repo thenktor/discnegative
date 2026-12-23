@@ -95,6 +95,10 @@ func (m *Model) saveColumnConfig() {
 	m.saveConfig()
 }
 
+func (m *Model) columnsButton() mygoUI.Element {
+	return iconButton(iconColumns, m.L("Columns"), func() { m.extras.columnsOpen.Set(true) })
+}
+
 func (m *Model) sortMenu(label string, options []string, selected *mygoUI.Signal[string], apply func(string)) {
 	iconMenuButton(iconSort, label, func(menu *mygoUI.Menu) {
 		for _, option := range options {
@@ -220,7 +224,7 @@ func (m *Model) browsingControls(route string) {
 					mygoUI.Button(m.L("Shuffle")).OnClick(func() { m.playVisibleTracks(true) })
 					mygoUI.Spacer()
 					m.sortMenu(m.L("Sort"), trackSortOptions, m.extras.trackSort, m.setTrackSort)
-					mygoUI.Button(m.L("Columns")).OnClick(func() { m.extras.columnsOpen.Set(true) })
+					m.columnsButton()
 				}
 			})
 		case routeArtists:
@@ -234,7 +238,7 @@ func (m *Model) browsingControls(route string) {
 			}
 			mygoUI.Spacer()
 			m.sortMenu(m.L("Sort"), trackSortOptions, m.extras.trackSort, m.setTrackSort)
-			mygoUI.Button(m.L("Columns")).OnClick(func() { m.extras.columnsOpen.Set(true) })
+			m.columnsButton()
 		case routePlaylists:
 			mygoUI.Spacer()
 			m.viewModeButtons()
@@ -242,7 +246,7 @@ func (m *Model) browsingControls(route string) {
 			mygoUI.Spacer()
 			m.sortMenu(m.L("Discography"), []string{"Year (ascending)", "Year (descending)", "Name (A-Z)"}, m.extras.discographySort, m.setDiscographySort)
 			m.sortMenu(m.L("Sort tracks"), trackSortOptions, m.extras.trackSort, m.setTrackSort)
-			mygoUI.Button(m.L("Columns")).OnClick(func() { m.extras.columnsOpen.Set(true) })
+			m.columnsButton()
 			m.viewModeButtons()
 		}
 	})

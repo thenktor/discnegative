@@ -48,6 +48,7 @@ var (
 	iconFilter        = mygoUI.MustParseSVG(res.IconFilterSVG)
 	iconGrid          = mygoUI.MustParseSVG(res.IconGridSVG)
 	iconList          = mygoUI.MustParseSVG(res.IconListSVG)
+	iconColumns       = mygoUI.MustParseSVG(res.IconColumnsSVG)
 	iconMusicNotes    = mygoUI.MustParseSVG(res.IconMusicNotesSVG)
 	iconPeople        = mygoUI.MustParseSVG(res.IconPeopleSVG)
 	iconLibrary       = mygoUI.MustParseSVG(res.IconLibrarySVG)

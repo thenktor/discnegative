@@ -63,6 +63,11 @@ var IconHomeSVG []byte
 //go:embed icons/ui/info.svg
 var IconInfoSVG []byte
 
+// Columns icon derived from the public-domain list icon.
+//
+//go:embed icons/ui/columns.svg
+var IconColumnsSVG []byte
+
 // Existing DiscNegative icon assets.
 //
 //go:embed icons/remix_design/shuffle.svg
