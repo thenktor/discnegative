@@ -181,6 +181,23 @@ func (m *Model) isLocalFilterRoute(route string) bool {
 	}
 }
 
+func (m *Model) shouldFilterPageQueryLocally(route string) bool {
+	kind, _, _ := strings.Cut(route, ":")
+	if kind == routeFavorites {
+		// Only favorite albums use a server search. Artists and tracks filter
+		// their already loaded favorites locally.
+		return m.detailTab == nil || m.detailTab.Get() != 0
+	}
+	return m.isLocalFilterRoute(route)
+}
+
+func (m *Model) localPageQuery(route string) string {
+	if !m.shouldFilterPageQueryLocally(route) {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(m.extras.pageQuery.Get()))
+}
+
 func (m *Model) pageSearchField(route string) {
 	m.pageSearchRoute = route
 	label := m.L("Search page")
@@ -424,7 +441,7 @@ func (m *Model) showAlbumYears() bool {
 
 func (m *Model) filteredTracks(items *mygoUI.Signal[[]*mediaprovider.Track]) func() []*mediaprovider.Track {
 	return func() []*mediaprovider.Track {
-		query := strings.ToLower(strings.TrimSpace(m.extras.pageQuery.Get()))
+		query := m.localPageQuery(m.route.Get())
 		var tracks []*mediaprovider.Track
 		for _, track := range items.Get() {
 			if query == "" || strings.Contains(strings.ToLower(track.Title), query) || strings.Contains(strings.ToLower(track.Album), query) || strings.Contains(strings.ToLower(strings.Join(track.ArtistNames, " ")), query) {
@@ -541,7 +558,7 @@ func lessTrack(a, b *mediaprovider.Track, order string) bool {
 
 func (m *Model) filteredAlbums(items *mygoUI.Signal[[]*mediaprovider.Album]) func() []*mediaprovider.Album {
 	return func() []*mediaprovider.Album {
-		query := strings.ToLower(strings.TrimSpace(m.extras.pageQuery.Get()))
+		query := m.localPageQuery(m.route.Get())
 		var albums []*mediaprovider.Album
 		for _, album := range items.Get() {
 			if query == "" || strings.Contains(strings.ToLower(album.Name), query) || strings.Contains(strings.ToLower(strings.Join(album.ArtistNames, " ")), query) {
@@ -579,7 +596,7 @@ func lessAlbum(a, b *mediaprovider.Album, order string) bool {
 
 func (m *Model) filteredArtists() func() []*mediaprovider.Artist {
 	return func() []*mediaprovider.Artist {
-		query := strings.ToLower(strings.TrimSpace(m.extras.pageQuery.Get()))
+		query := m.localPageQuery(m.route.Get())
 		var artists []*mediaprovider.Artist
 		for _, artist := range m.artists.Get() {
 			if query == "" || strings.Contains(strings.ToLower(artist.Name), query) {

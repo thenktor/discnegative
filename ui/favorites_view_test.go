@@ -135,11 +135,20 @@ func TestFavoritesPanelsLoadingEmptyAndContentStates(t *testing.T) {
 			m.loading.Set(false)
 			m.extras.pageQuery.Set("no-match")
 			tt.Frame()
-			if !tt.HasText(test.empty) {
-				t.Fatal("filtered empty message is missing")
-			}
-			if tt.HasText(test.itemText) {
-				t.Fatal("unfiltered content remained visible after filtering to zero results")
+			if test.tab == 0 {
+				if !tt.HasText(test.itemText) {
+					t.Fatal("favorite albums were locally prefiltered while server search was pending")
+				}
+				if tt.HasText(test.empty) {
+					t.Fatal("favorite albums showed an empty message before the server answered")
+				}
+			} else {
+				if !tt.HasText(test.empty) {
+					t.Fatal("filtered empty message is missing")
+				}
+				if tt.HasText(test.itemText) {
+					t.Fatal("unfiltered content remained visible after filtering to zero results")
+				}
 			}
 			tt.Close()
 		})
