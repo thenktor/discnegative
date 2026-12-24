@@ -222,7 +222,7 @@ func (m *Model) globalStatusText() (left, right string) {
 		}
 		return m.nowPlayingStatusText(), right
 	}
-	if loading {
+	if loading && !m.serverPageSearchLoading() {
 		return status, m.L("Loading") + "…"
 	}
 	return status, ""
@@ -231,6 +231,9 @@ func (m *Model) globalStatusText() (left, right string) {
 func (m *Model) globalStatusNeeded() bool {
 	if m.status != nil && m.status.Get() != "" {
 		return true
+	}
+	if m.serverPageSearchLoading() {
+		return false
 	}
 	return m.loading != nil && m.loading.Get()
 }

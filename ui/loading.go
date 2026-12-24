@@ -55,6 +55,13 @@ func (m *Model) clearRouteContent() {
 	m.extras.topTracks.Set(nil)
 }
 
+func (m *Model) serverPageSearchLoading() bool {
+	if m.loading == nil || !m.loading.Get() || m.route == nil || m.route.Get() == routeNowPlaying || m.extras == nil || m.extras.pageQuery == nil {
+		return false
+	}
+	return strings.TrimSpace(m.extras.pageQuery.Get()) != "" && !m.shouldFilterPageQueryLocally(m.route.Get())
+}
+
 func (m *Model) collectionState(hasItems func() bool, emptyText string, content func()) {
 	m.collectionOverlay(hasItems, func() bool { return !m.loading.Get() }, emptyText, content)
 }
@@ -65,6 +72,20 @@ func (m *Model) collectionOverlay(hasItems func() bool, emptyVisible func() bool
 		content()
 		mygoUI.Show(func() bool { return emptyVisible() && !memo.Get() }, func() {
 			m.collectionEmptyState(emptyText)
+		})
+		mygoUI.Show(m.serverPageSearchLoading, func() {
+			m.collectionLoadingState()
+		})
+	})
+}
+
+func (m *Model) collectionLoadingState() {
+	mygoUI.Box().Style(s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0), s.Align(s.Center), s.Justify(s.Center)).
+		Label("collection-loading").IgnoreInput(true).Children(func() {
+		mygoUI.Row().Style(s.Gap(8), s.Padding(12), s.Radius(8), s.Background(s.Palette.Surface), s.Align(s.Center), s.Justify(s.Center)).
+			Label("collection-loading-content").Children(func() {
+			mygoUI.Spinner().Label(m.L("Loading")).Style(s.Width(20), s.Height(20))
+			mygoUI.Text(m.L("Loading")+"…").Style(s.FontSize(fyneSubHeadingSize), s.TextColor(s.Palette.TextMuted), s.NoWrap(true)).Label("collection-loading-message")
 		})
 	})
 }
