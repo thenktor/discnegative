@@ -268,6 +268,10 @@ func (m *Model) queueRow(item queueItem, r mygoUI.ListRow, related bool) {
 }
 
 func (m *Model) queueList() {
+	m.collectionOverlay(func() bool { return len(m.queue.Get()) > 0 }, func() bool { return true }, m.L("Play queue is empty"), m.queueListContent)
+}
+
+func (m *Model) queueListContent() {
 	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
 		m.queueHeader()
 		list := mygoUI.List(m.queue, func(item queueItem) int { return item.Index },
@@ -281,7 +285,6 @@ func (m *Model) queueList() {
 			Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 		withTrackSelection(list)
 		m.extras.queueListElement = list
-		list.Children(func() { mygoUI.Text(m.L("Play queue is empty")).Style(s.Padding(20), mutedStyle) })
 		list.TrackScroll(m.extras.queueScroll)
 		m.queueFooter()
 	})

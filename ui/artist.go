@@ -100,28 +100,26 @@ func (m *Model) computeAlbumGroups() []albumGroup {
 }
 
 func (m *Model) artistAlbumsView() {
-	mygoUI.DynamicOn(m.extras.viewMode.Get, func(mode string) {
-		if mode == "list" {
-			m.albumList(m.albums)
-			return
-		}
-		if !shouldGroupAlbums(m.albums.Peek()) {
-			m.albumGrid(m.albums)
-			return
-		}
-		state := m.pageState(m.route.Peek()).scroll
-		mygoUI.ScrollView().Style(fillStyle, scrollbarReserveStyle).TrackScroll(state).Children(func() {
-			mygoUI.Dynamic(m.artistAlbumGroupsContent)
+	m.collectionState(func() bool { return len(m.filteredAlbums(m.albums)()) > 0 }, m.L("No albums found"), func() {
+		mygoUI.DynamicOn(m.extras.viewMode.Get, func(mode string) {
+			if mode == "list" {
+				m.albumList(m.albums)
+				return
+			}
+			if !shouldGroupAlbums(m.albums.Peek()) {
+				m.albumGrid(m.albums)
+				return
+			}
+			state := m.pageState(m.route.Peek()).scroll
+			mygoUI.ScrollView().Style(fillStyle, scrollbarReserveStyle).TrackScroll(state).Children(func() {
+				mygoUI.Dynamic(m.artistAlbumGroupsContent)
+			})
 		})
 	})
 }
 
 func (m *Model) artistAlbumGroupsContent() {
 	groups := m.computeAlbumGroups()
-	if len(groups) == 0 {
-		m.emptyCollectionMessage(m.L("No albums found"))
-		return
-	}
 	mygoUI.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(8)).Children(func() {
 		for _, group := range groups {
 			m.artistAlbumGroup(group, len(groups) > 1 || group.title != "Albums")
@@ -170,7 +168,6 @@ func (m *Model) artistAlbumGroup(group albumGroup, showTitle bool) {
 				ItemLabel(func(album *mediaprovider.Album) string { return album.Name }).
 				Label(m.L("Albums")).
 				Style(s.Width(s.Fill), s.Height(height))
-			grid.Children(func() { m.emptyCollectionMessage(m.L("No albums found")) })
 			mygoUI.AfterFrame(func() {
 				width := grid.LayoutBounds().W
 				cardSize := m.extras.cardSize.Peek()

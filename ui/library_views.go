@@ -10,12 +10,14 @@ import (
 )
 
 func (m *Model) albumCollection(items *mygoUI.Signal[[]*mediaprovider.Album]) {
-	mygoUI.DynamicOn(m.extras.viewMode.Get, func(mode string) {
-		if mode == "list" {
-			m.albumList(items)
-		} else {
-			m.albumGrid(items)
-		}
+	m.collectionState(func() bool { return len(m.filteredAlbums(items)()) > 0 }, m.L("No albums found"), func() {
+		mygoUI.DynamicOn(m.extras.viewMode.Get, func(mode string) {
+			if mode == "list" {
+				m.albumList(items)
+			} else {
+				m.albumGrid(items)
+			}
+		})
 	})
 }
 
@@ -44,7 +46,6 @@ func (m *Model) albumGridSized(items *mygoUI.Signal[[]*mediaprovider.Album], siz
 		OnActivate(func(album *mediaprovider.Album) { m.navigate("album:" + album.ID) }).
 		ItemLabel(func(album *mediaprovider.Album) string { return album.Name }).
 		Label(m.L("Albums")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
-	grid.Children(func() { m.emptyCollectionMessage(m.L("No albums found")) })
 	state := m.pageState(m.route.Peek()).scroll
 	grid.TrackScroll(state)
 	m.watchLoadMore(state)
@@ -74,7 +75,6 @@ func (m *Model) albumList(items *mygoUI.Signal[[]*mediaprovider.Album]) {
 		RowLabel(func(album *mediaprovider.Album) string { return album.Name }).
 		NearEnd(20).EndReached(func(int) { m.loadMore() }).
 		Label(m.L("Albums")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
-	list.Children(func() { m.emptyCollectionMessage(m.L("No albums found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 
@@ -100,7 +100,6 @@ func (m *Model) artistList() {
 		RowLabel(func(artist *mediaprovider.Artist) string { return artist.Name }).
 		NearEnd(20).EndReached(func(int) { m.loadMore() }).
 		Label(m.L("Artists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
-	list.Children(func() { m.emptyCollectionMessage(m.L("No artists found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 
@@ -122,7 +121,6 @@ func (m *Model) artistGrid() {
 			OnActivate(func(artist *mediaprovider.Artist) { m.navigate("artist:" + artist.ID) }).
 			ItemLabel(func(artist *mediaprovider.Artist) string { return artist.Name }).
 			Label(m.L("Artists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
-		grid.Children(func() { m.emptyCollectionMessage(m.L("No artists found")) })
 		state := m.pageState(m.route.Peek()).scroll
 		grid.TrackScroll(state)
 		m.watchLoadMore(state)
@@ -139,6 +137,12 @@ func (m *Model) showDiscHeader(track *mediaprovider.Track) bool {
 }
 
 func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
+	m.collectionState(func() bool { return len(m.filteredTracks(items)()) > 0 }, m.L("No tracks found"), func() {
+		m.trackListContent(items)
+	})
+}
+
+func (m *Model) trackListContent(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 	filtered := m.filteredTracks(items)
 	headerWidth := mygoUI.NewSignal(m.trackListWidth())
 	header := m.trackListHeader(headerWidth)
@@ -181,17 +185,18 @@ func (m *Model) trackList(items *mygoUI.Signal[[]*mediaprovider.Track]) {
 	if kind, _, _ := strings.Cut(m.route.Peek(), ":"); kind == "playlist" && m.extras.pageQuery.Peek() == "" && m.extras.trackSort.Peek() == "" {
 		list.Reorder(m.reorderPlaylist)
 	}
-	list.Children(func() { m.emptyCollectionMessage(m.L("No tracks found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 
 func (m *Model) playlistCollection() {
-	mygoUI.DynamicOn(m.extras.viewMode.Get, func(mode string) {
-		if mode == "grid" {
-			m.playlistGrid()
-		} else {
-			m.playlistList()
-		}
+	m.collectionState(func() bool { return len(m.filteredPlaylists()()) > 0 }, m.L("No playlists found"), func() {
+		mygoUI.DynamicOn(m.extras.viewMode.Get, func(mode string) {
+			if mode == "grid" {
+				m.playlistGrid()
+			} else {
+				m.playlistList()
+			}
+		})
 	})
 }
 
@@ -213,7 +218,6 @@ func (m *Model) playlistGrid() {
 			OnActivate(func(playlist *mediaprovider.Playlist) { m.navigate("playlist:" + playlist.ID) }).
 			ItemLabel(func(playlist *mediaprovider.Playlist) string { return playlist.Name }).
 			Label(m.L("Playlists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
-		grid.Children(func() { m.emptyCollectionMessage(m.L("No playlists found")) })
 		grid.TrackScroll(m.pageState(m.route.Peek()).scroll)
 	})
 }
@@ -245,12 +249,15 @@ func (m *Model) playlistList() {
 			OnActivate(func(playlist *mediaprovider.Playlist) { m.navigate("playlist:" + playlist.ID) }).
 			RowLabel(func(playlist *mediaprovider.Playlist) string { return playlist.Name }).
 			Label(m.L("Playlists")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
-		list.Children(func() { m.emptyCollectionMessage(m.L("No playlists found")) })
 		list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 	})
 }
 
 func (m *Model) genreList() {
+	m.collectionState(func() bool { return len(m.filteredGenres()()) > 0 }, m.L("No genres found"), m.genreListContent)
+}
+
+func (m *Model) genreListContent() {
 	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
 		mygoUI.Row().Style(s.Width(s.Fill), s.Padding(6, 12), s.Gap(8), s.Align(s.Center), m.themeBackground("ListHeader")).Children(func() {
 			mygoUI.Text(m.L("Name")).Style(s.Grow(1), s.FontWeight(s.Bold))
@@ -270,12 +277,15 @@ func (m *Model) genreList() {
 			OnActivate(func(genre *mediaprovider.Genre) { m.navigate("genre:" + genre.Name) }).
 			RowLabel(func(genre *mediaprovider.Genre) string { return genre.Name }).
 			Label(m.L("Genres")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
-		list.Children(func() { m.emptyCollectionMessage(m.L("No genres found")) })
 		list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 	})
 }
 
 func (m *Model) radioList() {
+	m.collectionState(func() bool { return len(m.filteredRadios()()) > 0 }, m.L("No radio stations available"), m.radioListContent)
+}
+
+func (m *Model) radioListContent() {
 	list := mygoUI.List(m.filteredRadios(), func(station *mediaprovider.RadioStation) string { return station.ID },
 		func(station *mediaprovider.RadioStation, r mygoUI.ListRow) {
 			r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.radioMenu(menu, station) })
@@ -314,11 +324,14 @@ func (m *Model) radioList() {
 		OnActivate(func(station *mediaprovider.RadioStation) { m.App.PlaybackManager.PlayRadioStation(station) }).
 		RowLabel(func(station *mediaprovider.RadioStation) string { return station.StationName }).
 		Label(m.L("Radio")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
-	list.Children(func() { m.emptyCollectionMessage(m.L("No radio stations available")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 
 func (m *Model) searchResultList() {
+	m.collectionState(func() bool { return len(m.filteredSearchResults()()) > 0 }, m.L("No results found"), m.searchResultListContent)
+}
+
+func (m *Model) searchResultListContent() {
 	list := mygoUI.List(m.filteredSearchResults(), searchResultKey,
 		func(result *mediaprovider.SearchResult, r mygoUI.ListRow) {
 			r.Element().ContextMenu(func(menu *mygoUI.Menu) { m.searchResultMenu(menu, result) })
@@ -335,7 +348,6 @@ func (m *Model) searchResultList() {
 		OnActivate(m.openSearchResult).
 		RowLabel(func(result *mediaprovider.SearchResult) string { return result.Name }).
 		Label(m.L("Search")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
-	list.Children(func() { m.emptyCollectionMessage(m.L("No results found")) })
 	list.TrackScroll(m.pageState(m.route.Peek()).scroll)
 }
 

@@ -32,6 +32,12 @@ func (m *Model) selectAllRelated() {
 }
 
 func (m *Model) relatedList() {
+	m.collectionOverlay(func() bool { return len(m.relatedItems()()) > 0 }, func() bool {
+		return m.relatedLoad == nil || !m.relatedLoad.Get()
+	}, m.L("No related tracks found"), m.relatedListContent)
+}
+
+func (m *Model) relatedListContent() {
 	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
 		list := mygoUI.List(m.relatedItems(), func(item queueItem) int { return item.Index },
 			func(item queueItem, r mygoUI.ListRow) { m.queueRow(item, r, true) }).
@@ -44,7 +50,6 @@ func (m *Model) relatedList() {
 			RowLabel(func(item queueItem) string { return item.Item.Metadata().Name }).
 			Label(m.L("Related tracks")).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), scrollbarReserveStyle)
 		withTrackSelection(list)
-		list.Children(func() { mygoUI.Text(m.L("No related tracks found")).Style(s.Padding(20), mutedStyle) })
 		list.TrackScroll(m.extras.relatedScroll)
 		m.relatedFooter()
 	})

@@ -338,10 +338,12 @@ func TestRestorePartialPageStateResumesIterator(t *testing.T) {
 	}
 }
 
-func TestEmptyCollectionMessageWaitsForLoading(t *testing.T) {
+func TestCollectionStateWaitsForLoading(t *testing.T) {
 	m := newPageStateTestModel()
 	m.loading.Set(true)
-	tt := mygoUI.NewTester(func() { m.emptyCollectionMessage("No albums found") }, 300, 100)
+	tt := mygoUI.NewTester(func() {
+		m.collectionState(func() bool { return false }, "No albums found", func() { mygoUI.Text("content") })
+	}, 300, 100)
 	if tt.HasText("No albums found") {
 		t.Fatal("empty message is visible while loading")
 	}

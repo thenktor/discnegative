@@ -223,6 +223,8 @@ func (m *Model) albumsPage() {
 func (m *Model) artistsPage() {
 	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
 		m.mediaSelectionBar("artist")
-		m.artistGrid()
+		m.collectionState(func() bool { return len(m.filteredArtists()()) > 0 }, m.L("No artists found"), func() {
+			m.artistGrid()
+		})
 	})
 }

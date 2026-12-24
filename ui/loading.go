@@ -55,9 +55,24 @@ func (m *Model) clearRouteContent() {
 	m.extras.topTracks.Set(nil)
 }
 
-func (m *Model) emptyCollectionMessage(text string) {
-	mygoUI.Show(func() bool { return !m.loading.Get() }, func() {
-		mygoUI.Text(text).Style(s.Padding(20), mutedStyle)
+func (m *Model) collectionState(hasItems func() bool, emptyText string, content func()) {
+	m.collectionOverlay(hasItems, func() bool { return !m.loading.Get() }, emptyText, content)
+}
+
+func (m *Model) collectionOverlay(hasItems func() bool, emptyVisible func() bool, emptyText string, content func()) {
+	memo := mygoUI.NewMemo(hasItems)
+	mygoUI.Box().Style(fillStyle, s.MinHeight(0), s.Position(s.Relative)).Children(func() {
+		content()
+		mygoUI.Show(func() bool { return emptyVisible() && !memo.Get() }, func() {
+			m.collectionEmptyState(emptyText)
+		})
+	})
+}
+
+func (m *Model) collectionEmptyState(text string) {
+	mygoUI.Box().Style(s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0), s.Align(s.Center), s.Justify(s.Center)).
+		Label("collection-empty").IgnoreInput(true).Children(func() {
+		mygoUI.Text(text).Style(s.Padding(20), mutedStyle, s.NoWrap(true)).Label("collection-empty-message")
 	})
 }
 
