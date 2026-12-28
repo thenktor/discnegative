@@ -6,7 +6,11 @@ import (
 	"errors"
 )
 
-func InitMPMediaHandler(playbackManager *PlaybackManager, artURLLookup func(trackID string) (string, error)) error {
+type MPMediaHandler struct{}
+
+func (mp *MPMediaHandler) Close() {}
+
+func InitMPMediaHandler(playbackManager *PlaybackManager, artURLLookup func(trackID string) (string, error)) (*MPMediaHandler, error) {
 	// MPMediaHandler only supports macOS.
-	return errors.New("unsupported platform")
+	return nil, errors.New("unsupported platform")
 }

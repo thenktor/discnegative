@@ -2,153 +2,251 @@
 
 package backend
 
-/**
-* This file handles implementation of MacOS native controls via the native 'MediaPlayer' framework
-**/
-
-/*
-#cgo CFLAGS: -x objective-c -I/opt/homebrew/include -I/opt/local/include
-#cgo LDFLAGS: -framework Cocoa -framework MediaPlayer -L/opt/homebrew/lib -L/opt/local/lib
-#include "mpmediabridge.h"
-*/
 import (
-	"C"
-)
-
-import (
+	"errors"
+	"fmt"
 	"log"
+	"net/url"
+	"os"
 	"strings"
-	"unsafe"
+	"sync/atomic"
+	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/thenktor/discnegative/backend/mediaprovider"
+	"github.com/thenktor/discnegative/backend/player"
 )
 
-// os_remote_command_callback is called by Objective-C when incoming OS media commands are received.
-//
-//export os_remote_command_callback
-func os_remote_command_callback(command C.Command, value C.double) {
+type nowPlayingController interface {
+	Set(mygo.NowPlayingInfo)
+	SetPlayback(mygo.PlaybackState, time.Duration)
+	Clear()
+	OnCommand(func(mygo.MediaCommand, time.Duration)) func()
+}
+
+type mediaPlaybackManager interface {
+	PlaybackStatus() PlaybackStatus
+	OnSongChange(func(mediaprovider.MediaItem, *mediaprovider.Track))
+	OnRadioMetadataChange(func(string, string, string))
+	OnStopped(func())
+	OnSeek(func())
+	OnPaused(func())
+	OnPlaying(func())
+	Pause()
+	Continue()
+	Stop()
+	PlayPause()
+	SeekNext()
+	SeekBackOrPrevious()
+	SeekSeconds(float64)
+}
+
+// MPMediaHandler connects PlaybackManager to MyGo's native Now Playing module.
+type MPMediaHandler struct {
+	playbackManager mediaPlaybackManager
+	artURLLookup    func(string) (string, error)
+	nowPlaying      nowPlayingController
+	generation      atomic.Uint64
+	closed          atomic.Bool
+	commandOff      func()
+}
+
+// InitMPMediaHandler creates a macOS media handler backed by mygo.NowPlaying.
+func InitMPMediaHandler(playbackManager *PlaybackManager, artURLLookup func(trackID string) (string, error)) (*MPMediaHandler, error) {
+	return newMPMediaHandler(playbackManager, artURLLookup, mygo.NowPlaying).init()
+}
+
+func newMPMediaHandler(playbackManager mediaPlaybackManager, artURLLookup func(string) (string, error), nowPlaying nowPlayingController) *MPMediaHandler {
+	return &MPMediaHandler{
+		playbackManager: playbackManager,
+		artURLLookup:    artURLLookup,
+		nowPlaying:      nowPlaying,
+	}
+}
+
+func (mp *MPMediaHandler) init() (*MPMediaHandler, error) {
+	if mp.playbackManager == nil || mp.nowPlaying == nil {
+		return nil, errors.New("media handler is not initialized")
+	}
+	mp.commandOff = mp.nowPlaying.OnCommand(mp.onCommand)
+	mp.playbackManager.OnSongChange(func(item mediaprovider.MediaItem, _ *mediaprovider.Track) {
+		mp.updateMetadataAsync(mediaItemMetadata(item))
+	})
+	mp.playbackManager.OnRadioMetadataChange(func(radioName, title, artist string) {
+		meta := &mediaprovider.MediaItemMetadata{
+			Type:  mediaprovider.MediaItemTypeRadioStation,
+			Album: radioName,
+		}
+		if title != "" {
+			meta.Name = title
+			meta.Artists = []string{artist}
+		} else {
+			meta.Name = radioName
+		}
+		mp.updateMetadataAsync(meta)
+	})
+	mp.playbackManager.OnStopped(func() {
+		mp.generation.Add(1)
+		mp.syncPlayback()
+	})
+	mp.playbackManager.OnSeek(mp.syncPlayback)
+	mp.playbackManager.OnPaused(mp.syncPlayback)
+	mp.playbackManager.OnPlaying(mp.syncPlayback)
+	return mp, nil
+}
+
+// Close unregisters system commands and invalidates pending artwork updates.
+func (mp *MPMediaHandler) Close() {
+	if mp.closed.Swap(true) {
+		return
+	}
+	mp.generation.Add(1)
+	if mp.commandOff != nil {
+		mp.commandOff()
+		mp.commandOff = nil
+	}
+	if mp.nowPlaying != nil {
+		mp.nowPlaying.Clear()
+	}
+}
+
+func mediaItemMetadata(item mediaprovider.MediaItem) *mediaprovider.MediaItemMetadata {
+	if item == nil {
+		return nil
+	}
+	meta := item.Metadata()
+	if station, ok := item.(*mediaprovider.RadioStation); ok && meta.Album == "" {
+		meta.Album = station.StationName
+	}
+	return &meta
+}
+
+func (mp *MPMediaHandler) updateMetadataAsync(meta *mediaprovider.MediaItemMetadata) {
+	if mp.closed.Load() {
+		return
+	}
+	generation := mp.generation.Add(1)
+	go mp.updateMetadata(meta, generation)
+}
+
+func (mp *MPMediaHandler) updateMetadata(meta *mediaprovider.MediaItemMetadata, generation uint64) {
+	if mp.closed.Load() {
+		return
+	}
+	if meta == nil {
+		if generation == mp.generation.Load() {
+			mp.nowPlaying.Clear()
+		}
+		return
+	}
+
+	var artwork []byte
+	if meta.ID != "" && meta.CoverArtID != "" && mp.artURLLookup != nil {
+		artURL, err := mp.artURLLookup(meta.CoverArtID)
+		if err == nil {
+			artwork, err = readMPMediaArtwork(artURL)
+		}
+		if err != nil {
+			log.Printf("error fetching art for Now Playing: %v", err)
+		}
+	}
+	if mp.closed.Load() || generation != mp.generation.Load() {
+		return
+	}
+
+	status := mp.playbackManager.PlaybackStatus()
+	mp.nowPlaying.Set(mygo.NowPlayingInfo{
+		Title:    meta.Name,
+		Artist:   strings.Join(meta.Artists, ", "),
+		Artists:  append([]string(nil), meta.Artists...),
+		Album:    meta.Album,
+		Artwork:  artwork,
+		Duration: meta.Duration,
+		Position: mediaPosition(status.TimePos),
+		Rate:     1,
+		State:    mygoPlaybackState(status.State),
+		Commands: mygoMediaCommands(meta.Duration),
+	})
+}
+
+func readMPMediaArtwork(rawURL string) ([]byte, error) {
+	if rawURL == "" {
+		return nil, nil
+	}
+	path := rawURL
+	if strings.HasPrefix(rawURL, "file://") {
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			return nil, err
+		}
+		if u.Host != "" && u.Host != "localhost" {
+			return nil, fmt.Errorf("unsupported artwork host %q", u.Host)
+		}
+		path = u.Path
+	}
+	if path == "" {
+		return nil, errors.New("empty artwork path")
+	}
+	return os.ReadFile(path)
+}
+
+func mediaPosition(seconds float64) time.Duration {
+	if seconds <= 0 {
+		return 0
+	}
+	return time.Duration(seconds * float64(time.Second))
+}
+
+func mygoPlaybackState(state player.State) mygo.PlaybackState {
+	switch state {
+	case player.Playing:
+		return mygo.PlaybackPlaying
+	case player.Paused:
+		return mygo.PlaybackPaused
+	default:
+		return mygo.PlaybackStopped
+	}
+}
+
+func mygoMediaCommands(duration time.Duration) mygo.MediaCommand {
+	commands := mygo.MediaPlay | mygo.MediaPause | mygo.MediaStop | mygo.MediaNext | mygo.MediaPrevious
+	if duration > 0 {
+		commands |= mygo.MediaSeek
+	}
+	return commands
+}
+
+func (mp *MPMediaHandler) syncPlayback() {
+	if mp.closed.Load() {
+		return
+	}
+	status := mp.playbackManager.PlaybackStatus()
+	mp.nowPlaying.SetPlayback(mygoPlaybackState(status.State), mediaPosition(status.TimePos))
+}
+
+func (mp *MPMediaHandler) onCommand(command mygo.MediaCommand, position time.Duration) {
+	if mp.closed.Load() {
+		return
+	}
 	switch command {
-	case C.PLAY:
-		mpMediaEventRecipient.OnCommandPlay()
-	case C.PAUSE:
-		mpMediaEventRecipient.OnCommandPause()
-	case C.STOP:
-		mpMediaEventRecipient.OnCommandStop()
-	case C.TOGGLE:
-		mpMediaEventRecipient.OnCommandTogglePlayPause()
-	case C.PREVIOUS_TRACK:
-		mpMediaEventRecipient.OnCommandPreviousTrack()
-	case C.NEXT_TRACK:
-		mpMediaEventRecipient.OnCommandNextTrack()
-	case C.SEEK:
-		mpMediaEventRecipient.OnCommandSeek(float64(value))
+	case mygo.MediaPlay:
+		mp.OnCommandPlay()
+	case mygo.MediaPause:
+		mp.OnCommandPause()
+	case mygo.MediaStop:
+		mp.OnCommandStop()
+	case mygo.MediaNext:
+		mp.OnCommandNextTrack()
+	case mygo.MediaPrevious:
+		mp.OnCommandPreviousTrack()
+	case mygo.MediaSeek:
+		mp.OnCommandSeek(position.Seconds())
 	default:
 		log.Printf("unknown OS command received: %v", command)
 	}
 }
 
-// MPMediaHandler is the handler for MacOS media controls and system events.
-type MPMediaHandler struct {
-	playbackManager *PlaybackManager
-	artURLLookup    func(string) (string, error)
-}
-
-// global recipient for Object-C callbacks from command center.
-// This is global so that it can be called from 'os_remote_command_callback' to avoid passing Go pointers into C.
-var mpMediaEventRecipient *MPMediaHandler
-
-// NewMPMediaHandler creates a new MPMediaHandler instances and sets it as the current recipient
-// for incoming system events.
-func InitMPMediaHandler(playbackManager *PlaybackManager, artURLLookup func(trackID string) (string, error)) error {
-	mp := &MPMediaHandler{
-		playbackManager: playbackManager,
-		artURLLookup:    artURLLookup,
-	}
-
-	// register remote commands and set callback target
-	mpMediaEventRecipient = mp
-	C.register_os_remote_commands()
-
-	mp.playbackManager.OnSongChange(func(item mediaprovider.MediaItem, _ *mediaprovider.Track) {
-		// Asynchronously because artwork fetching can take time
-		var meta *mediaprovider.MediaItemMetadata
-		if item != nil {
-			m := item.Metadata()
-			meta = &m
-		}
-		go mp.updateMetadata(meta)
-	})
-	mp.playbackManager.OnRadioMetadataChange(func(radioName, title, artist string) {
-		if title != "" {
-			go mp.updateMetadata(&mediaprovider.MediaItemMetadata{
-				Name:    title,
-				Artists: []string{artist},
-				Album:   radioName,
-			})
-		} else {
-			go mp.updateMetadata(&mediaprovider.MediaItemMetadata{
-				Name: radioName,
-			})
-		}
-	})
-
-	mp.playbackManager.OnStopped(func() {
-		C.set_os_playback_state_stopped()
-	})
-
-	mp.playbackManager.OnSeek(func() {
-		C.update_os_now_playing_info_position(C.double(mp.playbackManager.PlaybackStatus().TimePos))
-	})
-
-	mp.playbackManager.OnPlaying(func() {
-		C.set_os_playback_state_playing()
-		C.update_os_now_playing_info_position(C.double(mp.playbackManager.PlaybackStatus().TimePos))
-	})
-
-	mp.playbackManager.OnPaused(func() {
-		C.set_os_playback_state_paused()
-		C.update_os_now_playing_info_position(C.double(mp.playbackManager.PlaybackStatus().TimePos))
-	})
-
-	return nil
-}
-
-func (mp *MPMediaHandler) updateMetadata(meta *mediaprovider.MediaItemMetadata) {
-	var title, artist, artURL string
-	var duration int
-	if meta != nil {
-		title = meta.Name
-		artist = strings.Join(meta.Artists, ", ")
-		duration = int(meta.Duration.Seconds())
-	}
-	if meta != nil && meta.ID != "" {
-		var err error
-		if artURL, err = mp.artURLLookup(meta.CoverArtID); err != nil {
-			if meta.CoverArtID != "" {
-				log.Printf("error fetching art url: %s", err.Error())
-			}
-		}
-	}
-
-	cTitle := C.CString(title)
-	defer C.free(unsafe.Pointer(cTitle))
-
-	cArtist := C.CString(artist)
-	defer C.free(unsafe.Pointer(cArtist))
-
-	cArtURL := C.CString(artURL)
-	defer C.free(unsafe.Pointer(cArtURL))
-
-	cTrackDuration := C.double(duration)
-
-	C.set_os_now_playing_info(cTitle, cArtist, cArtURL, cTrackDuration)
-}
-
-/**
-* Handle incoming OS commands.
-**/
-
-// MPMediaHandler instance received OS command 'pause'
+// Handle incoming OS commands.
 func (mp *MPMediaHandler) OnCommandPause() {
 	if mp == nil || mp.playbackManager == nil {
 		return
@@ -156,7 +254,6 @@ func (mp *MPMediaHandler) OnCommandPause() {
 	mp.playbackManager.Pause()
 }
 
-// MPMediaHandler instance received OS command 'play'
 func (mp *MPMediaHandler) OnCommandPlay() {
 	if mp == nil || mp.playbackManager == nil {
 		return
@@ -164,7 +261,6 @@ func (mp *MPMediaHandler) OnCommandPlay() {
 	mp.playbackManager.Continue()
 }
 
-// MPMediaHandler instance received OS command 'stop'
 func (mp *MPMediaHandler) OnCommandStop() {
 	if mp == nil || mp.playbackManager == nil {
 		return
@@ -172,7 +268,6 @@ func (mp *MPMediaHandler) OnCommandStop() {
 	mp.playbackManager.Stop()
 }
 
-// MPMediaHandler instance received OS command 'toggle'
 func (mp *MPMediaHandler) OnCommandTogglePlayPause() {
 	if mp == nil || mp.playbackManager == nil {
 		return
@@ -180,7 +275,6 @@ func (mp *MPMediaHandler) OnCommandTogglePlayPause() {
 	mp.playbackManager.PlayPause()
 }
 
-// MPMediaHandler instance received OS command 'next track'
 func (mp *MPMediaHandler) OnCommandNextTrack() {
 	if mp == nil || mp.playbackManager == nil {
 		return
@@ -188,7 +282,6 @@ func (mp *MPMediaHandler) OnCommandNextTrack() {
 	mp.playbackManager.SeekNext()
 }
 
-// MPMediaHandler instance received OS command 'previous track'
 func (mp *MPMediaHandler) OnCommandPreviousTrack() {
 	if mp == nil || mp.playbackManager == nil {
 		return
@@ -196,7 +289,6 @@ func (mp *MPMediaHandler) OnCommandPreviousTrack() {
 	mp.playbackManager.SeekBackOrPrevious()
 }
 
-// MPMediaHandler instance received OS command to 'seek'
 func (mp *MPMediaHandler) OnCommandSeek(positionSeconds float64) {
 	if mp == nil || mp.playbackManager == nil {
 		return

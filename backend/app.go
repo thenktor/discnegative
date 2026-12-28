@@ -54,6 +54,7 @@ type App struct {
 	LocalPlayer     *mpv.Player
 	UpdateChecker   UpdateChecker
 	MPRISHandler    *MPRISHandler
+	MPMediaHandler  *MPMediaHandler
 	ipcServer       ipc.IPCServer
 
 	// UI callbacks to be set in main
@@ -216,11 +217,16 @@ func StartupApp(appName, displayAppName, appVersion, appVersionTag, latestReleas
 	if a.Config.Application.EnableOSMediaPlayerAPIs {
 		// Linux/BSD MPRIS (no-op elsewhere, see mpris_other.go)
 		a.setupMPRIS(displayAppName)
-		// MacOS MPNowPlayingInfoCenter
-		InitMPMediaHandler(a.PlaybackManager, func(id string) (string, error) {
+		// MacOS MPNowPlayingInfoCenter through MyGo's purego integration
+		mediaHandler, err := InitMPMediaHandler(a.PlaybackManager, func(id string) (string, error) {
 			a.ImageManager.GetCoverThumbnail(id) // ensure image is cached locally
 			return a.ImageManager.GetCoverArtUrl(id)
 		})
+		if err != nil {
+			log.Printf("could not initialize macOS media integration: %v", err)
+		} else {
+			a.MPMediaHandler = mediaHandler
+		}
 	}
 
 	a.startConfigWriter(a.bgrndCtx)
@@ -453,6 +459,9 @@ func (a *App) Shutdown() {
 	}
 	if a.MPRISHandler != nil {
 		a.MPRISHandler.Shutdown()
+	}
+	if a.MPMediaHandler != nil {
+		a.MPMediaHandler.Close()
 	}
 	a.PlaybackManager.DisableCallbacks()
 	a.PlaybackManager.Shutdown() // will trigger scrobble check
