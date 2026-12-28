@@ -26,7 +26,7 @@ func (m *Model) detailOrCollectionHeader(route string) {
 
 func (m *Model) collectionHeader(route string) {
 	mygoUI.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface)).Children(func() {
-		mygoUI.Text(m.routeTitle(route)).Style(s.FontSize(24), s.FontWeight(s.Bold), s.Width(s.Fill), s.Padding(12, 16, 4, 16))
+		mygoUI.Text(func() string { return m.routeTitle(route) }).Style(s.FontSize(24), s.FontWeight(s.Bold), s.Width(s.Fill), s.Padding(12, 16, 4, 16))
 		m.browsingControls(route)
 	})
 }

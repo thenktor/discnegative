@@ -360,8 +360,8 @@ func rightTabIndexForName(name string) int {
 
 func (m *Model) rightPanel() {
 	tabIndex := mygoUI.NewSignal(rightTabIndexForName(m.rightTab.Peek()))
-	mygoUI.Effect(func() {
-		tabIndex.Set(rightTabIndexForName(m.rightTab.Get()))
+	mygoUI.Watch(m.rightTab.Get, func(name, _ string) {
+		tabIndex.Set(rightTabIndexForName(name))
 	})
 	mygoUI.Column().Style(fillStyle, s.MinHeight(0)).Children(func() {
 		mygoUI.Tabs(tabIndex, m.L("Play Queue"), m.L("Lyrics")).

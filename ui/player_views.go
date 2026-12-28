@@ -102,8 +102,10 @@ func (m *Model) playerNowPlayingCard() {
 					} else if meta.Album != "" {
 						mygoUI.Text(meta.Album).Style(s.FontSize(fyneTextSize), s.SingleLine(true), s.MinWidth(0))
 					}
-					if track, ok := item.(*mediaprovider.Track); ok && track.Year > 0 && m.extras.settingsShowYears.Get() {
-						mygoUI.Text(fmt.Sprintf(" (%d)", track.Year)).Style(s.FontSize(fyneTextSize), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true)).Label("player-album-year")
+					if track, ok := item.(*mediaprovider.Track); ok && track.Year > 0 {
+						mygoUI.Show(func() bool { return m.extras.settingsShowYears.Get() }, func() {
+							mygoUI.Text(fmt.Sprintf(" (%d)", track.Year)).Style(s.FontSize(fyneTextSize), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true)).Label("player-album-year")
+						})
 					}
 				})
 			})

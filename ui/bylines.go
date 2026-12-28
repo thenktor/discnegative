@@ -178,37 +178,38 @@ func (m *Model) similarArtistLinks(artists []*mediaprovider.Artist) {
 
 func (m *Model) artistByline(artist *mediaprovider.Artist) {
 	mygoUI.Column().Label("artist-byline").Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		info := m.extras.detailArtistInfo.Get()
-		biography := ""
-		var similar []*mediaprovider.Artist
-		if info != nil {
-			biography = plainTextHTML(info.Biography)
-			similar = info.SimilarArtists
-		}
-
-		// Keep the biography area at the same height while information is
-		// loading, unavailable, or arrives later.
-		mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(100), scrollbarReserveStyle).Label("artist-biography").Children(func() {
-			mygoUI.Column().Style(s.Width(s.Fill)).Children(func() {
-				if biography != "" {
-					mygoUI.Text(biography).Style(s.Width(s.Fill)).Selectable().Label("artist-biography-text")
-				} else {
-					mygoUI.Text(m.L("Artist biography not available.")).Style(s.Width(s.Fill), mutedStyle).Label("artist-biography-text")
-				}
-			})
-		})
-
-		// Reserve the similar-artists row as well, so links do not push the
-		// action buttons down when they arrive.
-		mygoUI.Row().Label("artist-similar").Style(
-			s.Width(s.Fill), s.Height(20), s.Gap(4), s.Align(s.Center), s.Overflow(s.Clip),
-		).Children(func() {
-			mygoUI.Text(m.L("Similar artists") + ":").Style(mutedStyle)
-			if len(similar) == 0 {
-				mygoUI.Text(m.L("None")).Style(mutedStyle)
-				return
+		mygoUI.DynamicOn(m.extras.detailArtistInfo.Get, func(info *mediaprovider.ArtistInfo) {
+			biography := ""
+			var similar []*mediaprovider.Artist
+			if info != nil {
+				biography = plainTextHTML(info.Biography)
+				similar = info.SimilarArtists
 			}
-			m.similarArtistLinks(similar)
+
+			// Keep the biography area at the same height while information is
+			// loading, unavailable, or arrives later.
+			mygoUI.ScrollView().Style(s.Width(s.Fill), s.Height(100), scrollbarReserveStyle).Label("artist-biography").Children(func() {
+				mygoUI.Column().Style(s.Width(s.Fill)).Children(func() {
+					if biography != "" {
+						mygoUI.Text(biography).Style(s.Width(s.Fill)).Selectable().Label("artist-biography-text")
+					} else {
+						mygoUI.Text(m.L("Artist biography not available.")).Style(s.Width(s.Fill), mutedStyle).Label("artist-biography-text")
+					}
+				})
+			})
+
+			// Reserve the similar-artists row as well, so links do not push the
+			// action buttons down when they arrive.
+			mygoUI.Row().Label("artist-similar").Style(
+				s.Width(s.Fill), s.Height(20), s.Gap(4), s.Align(s.Center), s.Overflow(s.Clip),
+			).Children(func() {
+				mygoUI.Text(m.L("Similar artists") + ":").Style(mutedStyle)
+				if len(similar) == 0 {
+					mygoUI.Text(m.L("None")).Style(mutedStyle)
+					return
+				}
+				m.similarArtistLinks(similar)
+			})
 		})
 	})
 }
