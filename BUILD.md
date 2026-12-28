@@ -27,6 +27,11 @@ The MyGo CLI is pinned as a Go tool in `go.mod`; a separate Fyne or MyGo
 installation is not needed. DiscNegative still uses libmpv through cgo, so
 the Makefile sets `CGO_ENABLED=1` for MyGo builds.
 
+The `version` in `mygo.json` is only the placeholder `0.0.0`. Make targets
+override it with the version derived from `git describe --tags`. A direct
+`go tool mygo build` without `-version` therefore packages the placeholder
+and must not be used for releases.
+
 ## Linux prerequisites
 
 Use Go 1.27.3 or newer and a Linux distribution with GTK 4.14 or newer. On
