@@ -146,17 +146,6 @@ func (i *ImageManager) GetFullSizeCoverArtAsync(coverID string, cb func(image.Im
 	return cancel
 }
 
-// GetCoverArtURL returns the URL for the locally cached cover thumbnail, if it exists.
-func (i *ImageManager) GetCoverArtUrl(coverID string) (string, error) {
-	path := i.filePathForCover(coverID)
-	if _, err := os.Stat(path); err == nil {
-		// this is probably broken for Windows but it's currently only used
-		// for MPRIS, so we are OK for now
-		return fmt.Sprintf("file://%s", path), nil
-	}
-	return "", errors.New("cover not found")
-}
-
 // GetCoverArtPath returns the file path for the locally cached cover thumbnail, if it exists.
 func (i *ImageManager) GetCoverArtPath(coverID string) (string, error) {
 	path := i.filePathForCover(coverID)

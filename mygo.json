@@ -12,5 +12,21 @@
   "macos": {
     "minimumSystemVersion": "13.0",
     "formats": ["dmg"]
+  },
+  "linux": {
+    "maintainer": "Thorsten Mühlfelder",
+    "comment": "Subsonic and OpenSubsonic music player",
+    "categories": ["AudioVideo", "Music"],
+    "webview": false,
+    "command": ["discnegative"],
+    "formats": ["deb", "rpm", "pkgbuild"],
+    "depends": {
+      "deb": ["libmpv2"],
+      "rpm": ["mpv-libs"],
+      "arch": ["mpv"]
+    }
+  },
+  "windows": {
+    "displayName": "DiscNegative"
   }
 }

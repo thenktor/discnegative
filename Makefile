@@ -86,6 +86,28 @@ package/darwin/DiscNegative.zip: $(MACOS_APP)
 	@rm -f package/darwin/DiscNegative.zip
 	@cd build/darwin-arm64 && zip --symlinks -r $(CURDIR)/package/darwin/DiscNegative.zip DiscNegative.app/
 
+.PHONY: package_linux
+package_linux:
+	@echo "Packaging for Linux/amd64 (version $(APP_VERSION))..."
+	CGO_ENABLED=1 GOFLAGS="$(GOFLAGS) -tags=$(TAGS)" MYGO_LDFLAGS="$(GO_LDFLAGS)" \
+		go tool mygo build -platform linux/amd64 -version "$(APP_VERSION)"
+
+.PHONY: package_windows
+package_windows:
+	@echo "Packaging for Windows/amd64 (version $(APP_VERSION))..."
+	CGO_ENABLED=1 GOFLAGS="$(GOFLAGS) -tags=$(TAGS)" MYGO_LDFLAGS="$(GO_LDFLAGS)" \
+		go tool mygo build -platform windows/amd64 -version "$(APP_VERSION)"
+
+.PHONY: test_linux
+test_linux:
+	CGO_ENABLED=1 go tool mygo vet .
+	CGO_ENABLED=1 go test -tags $(TAGS) ./...
+
+.PHONY: test_windows
+test_windows:
+	CGO_ENABLED=1 go tool mygo vet .
+	CGO_ENABLED=1 go test -tags $(TAGS) ./...
+
 .PHONY: bundledeps_macos_homebrew
 bundledeps_macos_homebrew: $(MACOS_APP)
 	dylibbundler -od -b -x $(MACOS_APP)/Contents/MacOS/DiscNegative -d $(MACOS_APP)/Contents/Frameworks/ -p @executable_path/../Frameworks/

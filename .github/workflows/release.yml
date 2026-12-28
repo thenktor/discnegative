@@ -6,6 +6,73 @@ on:
       - 'v*'
 
 jobs:
+  test-linux:
+    name: Test and package Linux amd64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+      - name: Install dependencies
+        run: sudo apt update && sudo apt install -y libmpv-dev libgtk-4-dev rpm xvfb xauth
+      - name: Test
+        run: xvfb-run -a make test_linux
+      - name: Package
+        run: make package_linux
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: DiscNegative_linux_amd64
+          path: build/linux-amd64/
+
+  test-windows:
+    name: Test and package Windows amd64
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: 1
+      CC: x86_64-w64-mingw32-gcc
+      C_INCLUDE_PATH: /ucrt64/include
+      LIBRARY_PATH: /ucrt64/lib
+      MSYS2_PATH_TYPE: inherit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+      - name: Set up MSYS2 and MPV
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-mpv
+            make
+      - name: Test
+        shell: msys2 {0}
+        run: |
+          export PATH="/ucrt64/bin:$PATH"
+          make test_windows
+      - name: Package
+        shell: msys2 {0}
+        run: |
+          export PATH="/ucrt64/bin:$PATH"
+          make package_windows
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: DiscNegative_windows_amd64
+          path: build/windows-amd64/
+
   build-macos-arm64:
     name: Build macOS arm64
     runs-on: macos-14
@@ -45,6 +112,8 @@ jobs:
     name: Create Draft Release
     needs:
       - build-macos-arm64
+      - test-linux
+      - test-windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -62,5 +131,6 @@ jobs:
             --repo "${{ github.repository }}" \
             --draft \
             --title "${{ github.ref_name }}" \
-            --generate-notes \
-            artifacts/*
+            --generate-notes
+          find artifacts -type f -exec gh release upload "${{ github.ref_name }}" \
+            --repo "${{ github.repository }}" {} +

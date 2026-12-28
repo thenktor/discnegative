@@ -1,4 +1,4 @@
-//go:build darwin && !ios
+//go:build (darwin && !ios) || windows || linux
 
 package backend
 
@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -16,6 +17,13 @@ import (
 	"github.com/thenktor/discnegative/backend/mediaprovider"
 	"github.com/thenktor/discnegative/backend/player"
 )
+
+func mediaTestFileURL(path string) string {
+	if runtime.GOOS == "windows" {
+		return path
+	}
+	return (&url.URL{Scheme: "file", Path: path}).String()
+}
 
 type fakeNowPlayingController struct {
 	mu        sync.Mutex
@@ -220,7 +228,7 @@ func TestMPMediaHandlerMetadataPlaybackAndCommands(t *testing.T) {
 	if err := os.WriteFile(coverPath, coverBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	coverURL := (&url.URL{Scheme: "file", Path: coverPath}).String()
+	coverURL := mediaTestFileURL(coverPath)
 	handler, err := newMPMediaHandler(manager, func(id string) (string, error) {
 		if id != "cover" {
 			t.Errorf("artwork ID = %q, want cover", id)
@@ -338,10 +346,10 @@ func TestMPMediaHandlerRejectsStaleArtwork(t *testing.T) {
 		if id == "old" {
 			close(started)
 			<-release
-			return (&url.URL{Scheme: "file", Path: oldPath}).String(), nil
+			return mediaTestFileURL(oldPath), nil
 		}
 		if id == "new" {
-			return (&url.URL{Scheme: "file", Path: newPath}).String(), nil
+			return mediaTestFileURL(newPath), nil
 		}
 		return "", errors.New("unknown cover")
 	}, nowPlaying).init()

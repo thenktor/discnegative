@@ -41,7 +41,7 @@ func main() {
 		}
 	}
 
-	myApp, err := backend.StartupApp(res.AppName, res.DisplayName, res.AppVersion, res.AppVersionTag, res.LatestReleaseURL)
+	myApp, err := backend.StartupApp(res.AppName, res.AppVersion, res.AppVersionTag, res.LatestReleaseURL)
 	if err != nil {
 		if err != backend.ErrAnotherInstance {
 			log.Fatalf("fatal startup error: %v", err)

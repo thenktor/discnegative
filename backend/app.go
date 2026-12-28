@@ -53,7 +53,6 @@ type App struct {
 	PlaybackManager *PlaybackManager
 	LocalPlayer     *mpv.Player
 	UpdateChecker   UpdateChecker
-	MPRISHandler    *MPRISHandler
 	MPMediaHandler  *MPMediaHandler
 	ipcServer       ipc.IPCServer
 
@@ -62,12 +61,11 @@ type App struct {
 	OnExit        func()
 	OnReloadTheme func()
 
-	appName        string
-	displayAppName string
-	appVersionTag  string
-	configDir      string
-	cacheDir       string
-	portableMode   bool
+	appName       string
+	appVersionTag string
+	configDir     string
+	cacheDir      string
+	portableMode  bool
 
 	isFirstLaunch bool // set by config file reader
 	bgrndCtx      context.Context
@@ -82,7 +80,7 @@ func (a *App) VersionTag() string {
 	return a.appVersionTag
 }
 
-func StartupApp(appName, displayAppName, appVersion, appVersionTag, latestReleaseURL string) (*App, error) {
+func StartupApp(appName, appVersion, appVersionTag, latestReleaseURL string) (*App, error) {
 	var confDir, cacheDir string
 	portableMode := false
 	if p := checkPortablePath(); p != "" {
@@ -107,13 +105,12 @@ func StartupApp(appName, displayAppName, appVersion, appVersionTag, latestReleas
 	}
 
 	a := &App{
-		logFile:        logFile,
-		appName:        appName,
-		displayAppName: displayAppName,
-		appVersionTag:  appVersionTag,
-		configDir:      confDir,
-		cacheDir:       cacheDir,
-		portableMode:   portableMode,
+		logFile:       logFile,
+		appName:       appName,
+		appVersionTag: appVersionTag,
+		configDir:     confDir,
+		cacheDir:      cacheDir,
+		portableMode:  portableMode,
 	}
 	a.bgrndCtx, a.cancel = context.WithCancel(context.Background())
 	a.readConfig()
@@ -213,17 +210,14 @@ func StartupApp(appName, displayAppName, appVersion, appVersionTag, latestReleas
 		}
 	}
 
-	// OS media center integrations
+	// OS media center integrations through MyGo Now Playing.
 	if a.Config.Application.EnableOSMediaPlayerAPIs {
-		// Linux/BSD MPRIS (no-op elsewhere, see mpris_other.go)
-		a.setupMPRIS(displayAppName)
-		// MacOS MPNowPlayingInfoCenter through MyGo's purego integration
 		mediaHandler, err := InitMPMediaHandler(a.PlaybackManager, func(id string) (string, error) {
 			a.ImageManager.GetCoverThumbnail(id) // ensure image is cached locally
-			return a.ImageManager.GetCoverArtUrl(id)
+			return a.ImageManager.GetCoverArtPath(id)
 		})
 		if err != nil {
-			log.Printf("could not initialize macOS media integration: %v", err)
+			log.Printf("could not initialize desktop media integration: %v", err)
 		} else {
 			a.MPMediaHandler = mediaHandler
 		}
@@ -401,18 +395,6 @@ func (a *App) setupMPV() error {
 	return nil
 }
 
-func (a *App) setupMPRIS(mprisAppName string) {
-	a.MPRISHandler = NewMPRISHandler(mprisAppName, a.PlaybackManager)
-	a.MPRISHandler.ArtURLLookup = func(id string) (string, error) {
-		a.ImageManager.GetCoverThumbnail(id) // ensure image is cached locally
-		return a.ImageManager.GetCoverArtUrl(id)
-	}
-	a.MPRISHandler.lm = a.LyricsManager
-	a.MPRISHandler.OnRaise = func() error { a.callOnReactivate(); return nil }
-	a.MPRISHandler.OnQuit = a.callOnExit
-	a.MPRISHandler.Start()
-}
-
 func (a *App) LoginToDefaultServer() error {
 	serverCfg := a.ServerManager.GetDefaultServer()
 	if serverCfg == nil {
@@ -456,9 +438,6 @@ func (a *App) Shutdown() {
 
 	if a.ipcServer != nil {
 		a.ipcServer.Shutdown(a.bgrndCtx)
-	}
-	if a.MPRISHandler != nil {
-		a.MPRISHandler.Shutdown()
 	}
 	if a.MPMediaHandler != nil {
 		a.MPMediaHandler.Close()

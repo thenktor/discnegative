@@ -1,4 +1,4 @@
-//go:build darwin && !ios
+//go:build (darwin && !ios) || windows || linux
 
 package backend
 
@@ -8,6 +8,8 @@ import (
 	"log"
 	"net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -183,11 +185,14 @@ func readMPMediaArtwork(rawURL string) ([]byte, error) {
 			return nil, fmt.Errorf("unsupported artwork host %q", u.Host)
 		}
 		path = u.Path
+		if runtime.GOOS == "windows" && len(path) >= 3 && path[0] == '/' && path[2] == ':' {
+			path = path[1:]
+		}
 	}
 	if path == "" {
 		return nil, errors.New("empty artwork path")
 	}
-	return os.ReadFile(path)
+	return os.ReadFile(filepath.FromSlash(path))
 }
 
 func mediaPosition(seconds float64) time.Duration {
