@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.1-mygo] - 2026-12-30
+
 ### Added
 - Direct “Play random albums” button with up to 20 random albums from the server
 - Selection buttons for albums (up to 50) and tracks (up to 250)
