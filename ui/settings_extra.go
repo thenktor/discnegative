@@ -272,9 +272,6 @@ func (m *Model) playbackSettings() {
 				m.App.Config.Application.EnqueueBatchSize = value
 			})
 		})
-		m.boolSetting(m.extras.settingsPlayInOrder, m.L("Play albums in order"), func(value bool) {
-			m.App.Config.AlbumsPage.PlayInOrder = value
-		})
 		m.settingRow(m.L("Shuffle mode"), func() {
 			m.selectSetting(m.extras.settingsShuffleMode, []string{"Tracks", "Albums"}, m.L("Shuffle mode"), func(value string) {
 				m.App.Config.AlbumsPage.ShuffleMode = value

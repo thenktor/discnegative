@@ -152,6 +152,8 @@ type modelExtras struct {
 	pageSearchTimer *time.Timer
 	quickTimer      *time.Timer
 	filterOpen      *mygoUI.Signal[bool]
+	filterLoading   *mygoUI.Signal[bool]
+	genresLoading   *mygoUI.Signal[bool]
 	columnsOpen     *mygoUI.Signal[bool]
 	topTracks       *mygoUI.Signal[[]*mediaprovider.Track]
 
@@ -309,6 +311,8 @@ func (m *Model) initExtras() {
 		quickSelected:                 mygoUI.NewSignal(""),
 		pageQuery:                     mygoUI.NewSignal(""),
 		filterOpen:                    mygoUI.NewSignal(false),
+		filterLoading:                 mygoUI.NewSignal(false),
+		genresLoading:                 mygoUI.NewSignal(false),
 		columnsOpen:                   mygoUI.NewSignal(false),
 		topTracks:                     mygoUI.NewSignalFunc([]*mediaprovider.Track(nil), nil),
 		viewMode:                      mygoUI.NewSignal("grid"),

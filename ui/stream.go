@@ -40,6 +40,7 @@ type streamOptions struct {
 	skip             int
 	appendFirst      bool
 	preserveControls bool
+	filterAction     bool
 }
 
 // streamItems loads one batch and then waits until loadMore requests the

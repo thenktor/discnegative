@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math/rand"
 
 	s "github.com/egoist/mygo/style"
 	mygoUI "github.com/egoist/mygo/ui"
@@ -158,21 +159,39 @@ func (m *Model) playMediaIDs(kind string, ids []string, shuffle bool, mode backe
 	}()
 }
 
+const maxVisibleTracksPerAction = 250
+
 func (m *Model) playVisibleTracks(shuffle bool) {
+	m.playVisibleTracksLimit(shuffle, 0)
+}
+
+func (m *Model) playVisibleTracksLimit(shuffle bool, limit int) {
 	tracks := m.filteredTracks(m.tracks)()
+	if limit > 0 && len(tracks) > limit {
+		tracks = tracks[:limit]
+	}
 	if len(tracks) == 0 {
 		return
 	}
 	m.playTracksWithShuffle(tracks, tracks[0].ID, shuffle)
 }
 
+const maxVisibleAlbumsPerAction = 50
+
 func (m *Model) playAllAlbums(shuffle bool) {
 	albums := m.filteredAlbums(m.albums)()
+	if len(albums) > maxVisibleAlbumsPerAction {
+		albums = albums[:maxVisibleAlbumsPerAction]
+	}
+	if shuffle {
+		rand.Shuffle(len(albums), func(i, j int) { albums[i], albums[j] = albums[j], albums[i] })
+	}
 	ids := make([]string, len(albums))
 	for i, album := range albums {
 		ids[i] = album.ID
 	}
-	m.playMediaIDs("album", ids, shuffle, backend.Replace)
+	// The button shuffles album order, not the tracks within the albums.
+	m.playMediaIDs("album", ids, false, backend.Replace)
 }
 
 func (m *Model) addMediaSelectionToPlaylist(kind string) {

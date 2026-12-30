@@ -63,7 +63,12 @@ func (m *Model) playTracksWithShuffle(tracks []*mediaprovider.Track, trackID str
 		}
 	}
 	m.setReplayGainModeForRoute()
-	m.App.PlaybackManager.LoadTracksAndPlayAtIdx(tracks, shuffle, index)
+	if shuffle {
+		m.App.PlaybackManager.LoadTracks(tracks, backend.Replace, true)
+		m.App.PlaybackManager.PlayFromBeginning()
+		return
+	}
+	m.App.PlaybackManager.LoadTracksAndPlayAtIdx(tracks, false, index)
 }
 
 func (m *Model) selectedTracks(fallback *mediaprovider.Track) []*mediaprovider.Track {
@@ -314,8 +319,8 @@ func (m *Model) searchResultMenu(menu *mygoUI.Menu, result *mediaprovider.Search
 
 func (m *Model) genreMenu(menu *mygoUI.Menu, genre *mediaprovider.Genre) {
 	menu.Item(m.L("Open")).OnClick(func() { m.navigate("genre:" + genre.Name) })
-	menu.Item(m.L("Play random") + " – " + m.L("Tracks")).OnClick(func() { m.playRandomTracks(genre.Name) })
-	menu.Item(m.L("Play random") + " – " + m.L("Albums")).OnClick(func() { m.playRandomAlbums(genre.Name) })
+	menu.Item(m.L("Play random")).OnClick(func() { m.playRandomTracks(genre.Name) })
+	menu.Item(m.L("Play random albums")).OnClick(func() { m.playRandomAlbums(genre.Name) })
 }
 
 func (m *Model) radioMenu(menu *mygoUI.Menu, station *mediaprovider.RadioStation) {

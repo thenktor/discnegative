@@ -56,10 +56,26 @@ func (m *Model) clearRouteContent() {
 }
 
 func (m *Model) serverPageSearchLoading() bool {
-	if m.loading == nil || !m.loading.Get() || m.route == nil || m.route.Get() == routeNowPlaying || m.extras == nil || m.extras.pageQuery == nil {
+	if m.route == nil || m.route.Get() == routeNowPlaying || m.extras == nil {
+		return false
+	}
+	if m.extras.genresLoading != nil && m.extras.genresLoading.Get() {
+		return true
+	}
+	if m.loading == nil || !m.loading.Get() {
+		return false
+	}
+	if m.extras.filterLoading != nil && m.extras.filterLoading.Get() {
+		return true
+	}
+	if m.extras.pageQuery == nil {
 		return false
 	}
 	return strings.TrimSpace(m.extras.pageQuery.Get()) != "" && !m.shouldFilterPageQueryLocally(m.route.Get())
+}
+
+func (m *Model) collectionSearchLoading() bool {
+	return m.serverPageSearchLoading() && (m.extras.filterOpen == nil || !m.extras.filterOpen.Get())
 }
 
 func (m *Model) collectionState(hasItems func() bool, emptyText string, content func()) {
@@ -73,7 +89,7 @@ func (m *Model) collectionOverlay(hasItems func() bool, emptyVisible func() bool
 		mygoUI.Show(func() bool { return emptyVisible() && !memo.Get() }, func() {
 			m.collectionEmptyState(emptyText)
 		})
-		mygoUI.Show(m.serverPageSearchLoading, func() {
+		mygoUI.Show(m.collectionSearchLoading, func() {
 			m.collectionLoadingState()
 		})
 	})
@@ -116,6 +132,28 @@ func (m *Model) reloadRoute(route string) {
 	m.loadRouteWithOptions(route, streamOptions{preserveControls: true})
 }
 
+func (m *Model) reloadFilter(route string) {
+	if m.loadRouteFunc != nil {
+		m.clearAlbumFilterContent(m.pageState(route))
+		m.loadRouteFunc(route)
+		return
+	}
+	m.loadRouteWithOptions(route, streamOptions{preserveControls: true, filterAction: true})
+}
+
+func (m *Model) clearAlbumFilterContent(state *pageState) {
+	m.albums.Set(nil)
+	if m.extras.albumSelection != nil {
+		m.extras.albumSelection.Clear()
+	}
+	if m.selectedAlbum != nil {
+		m.selectedAlbum.Set("")
+	}
+	if state != nil && state.scroll != nil {
+		state.scroll.ScrollTo(0, 0)
+	}
+}
+
 func (m *Model) loadRouteWithOptions(route string, opts streamOptions) {
 	state := m.pageState(route)
 	if !opts.appendFirst && !opts.preserveControls && !state.loaded {
@@ -125,6 +163,12 @@ func (m *Model) loadRouteWithOptions(route string, opts streamOptions) {
 	m.extras.hasMore.Set(opts.appendFirst)
 	m.loadGeneration++
 	generation := m.loadGeneration
+	if opts.filterAction {
+		m.clearAlbumFilterContent(state)
+	}
+	if m.extras.filterLoading != nil {
+		m.extras.filterLoading.Set(opts.filterAction)
+	}
 	m.loading.Set(true)
 	m.errorText.Set("")
 	if !opts.appendFirst {

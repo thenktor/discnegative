@@ -90,12 +90,18 @@ func (m *Model) shuffleArtistAlbums(artistID string) {
 
 func (m *Model) genreDetailActions(genre string) {
 	mygoUI.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-		iconTextButton(iconShuffle, m.L("Play random"), func() {
-			if m.extras.settingsShuffleMode.Peek() == "Albums" {
-				m.playRandomAlbums(genre)
-			} else {
-				m.playRandomTracks(genre)
+		mygoUI.DynamicOn(m.extras.settingsShuffleMode.Get, func(mode string) {
+			label := m.L("Play random")
+			if mode == "Albums" {
+				label = m.L("Play random albums")
 			}
+			iconTextButton(iconShuffle, label, func() {
+				if mode == "Albums" {
+					m.playRandomAlbums(genre)
+				} else {
+					m.playRandomTracks(genre)
+				}
+			})
 		})
 		iconMenuButton(iconMore, m.L("Actions"), func(menu *mygoUI.Menu) {
 			menu.Item(m.L("Tracks")).OnClick(func() { m.playRandomTracks(genre) })

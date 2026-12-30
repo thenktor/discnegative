@@ -223,16 +223,9 @@ func (m *Model) browsingControls(route string) {
 		switch kind {
 		case routeAlbums, "genre":
 			if kind == routeAlbums {
-				mygoUI.PrimaryButton(func() string {
-					if m.extras.settingsPlayInOrder.Get() {
-						return m.L("Play albums")
-					}
-					return m.L("Shuffle albums")
-				}).OnClick(func() { m.playAllAlbums(!m.extras.settingsPlayInOrder.Peek()) })
-				mygoUI.MenuButton(m.L("Play random"), func(menu *mygoUI.Menu) {
-					menu.Item(m.L("Tracks")).OnClick(func() { m.playRandomTracks("") })
-					menu.Item(m.L("Albums")).OnClick(func() { m.playRandomAlbums("") })
-				})
+				mygoUI.PrimaryButton(m.L("Play selection")).OnClick(func() { m.playAllAlbums(false) })
+				mygoUI.Button(m.L("Shuffle selection")).OnClick(func() { m.playAllAlbums(true) })
+				mygoUI.Button(m.L("Play random albums")).OnClick(func() { m.playRandomAlbums("") })
 			}
 			m.albumViewControls(route)
 		case routeFavorites:
@@ -253,8 +246,8 @@ func (m *Model) browsingControls(route string) {
 			m.sortMenu(m.L("Sort"), m.artistSortOrders(), m.extras.artistSort, m.setArtistSort)
 		case routeTracks, "album", "playlist":
 			if kind == routeTracks {
-				mygoUI.PrimaryButton(m.L("Play")).OnClick(func() { m.playVisibleTracks(false) })
-				mygoUI.Button(m.L("Shuffle")).OnClick(func() { m.playVisibleTracks(true) })
+				mygoUI.PrimaryButton(m.L("Play selection")).OnClick(func() { m.playVisibleTracksLimit(false, maxVisibleTracksPerAction) })
+				mygoUI.Button(m.L("Shuffle selection")).OnClick(func() { m.playVisibleTracksLimit(true, maxVisibleTracksPerAction) })
 				mygoUI.Button(m.L("Play random")).OnClick(func() { m.playRandomTracks("") })
 			}
 			mygoUI.Spacer()
@@ -394,9 +387,18 @@ func (m *Model) ensureGenres() {
 	if len(m.genres.Peek()) > 0 {
 		return
 	}
+	if m.extras.genresLoading != nil {
+		if m.extras.genresLoading.Get() {
+			return
+		}
+		m.extras.genresLoading.Set(true)
+	}
 	go func() {
 		genres, err := m.App.ServerManager.Server.GetGenres()
 		m.post(func() {
+			if m.extras.genresLoading != nil {
+				m.extras.genresLoading.Set(false)
+			}
 			if err != nil {
 				m.actionDone(m.L("Genres"), err)
 				return
@@ -404,6 +406,44 @@ func (m *Model) ensureGenres() {
 			m.genres.Set(genres)
 		})
 	}()
+}
+
+func filterYearDigits(value string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, value)
+}
+
+func filterYearValue(value string) string {
+	digits := filterYearDigits(value)
+	if len(digits) > 4 {
+		return digits[:4]
+	}
+	return digits
+}
+
+func validFilterYear(value string) bool {
+	return value == "" || len(value) == 4 && filterYearDigits(value) == value
+}
+
+func (m *Model) filterYearsValid() bool {
+	return validFilterYear(m.extras.filterMinYear.Get()) && validFilterYear(m.extras.filterMaxYear.Get())
+}
+
+func (m *Model) filterYearInput(value *mygoUI.Signal[string], label string) mygoUI.Element {
+	input := mygoUI.TextInput(value).Keyboard(mygoUI.KeyboardNumber).
+		OnChange(func() {
+			if sanitized := filterYearValue(value.Peek()); sanitized != value.Peek() {
+				value.Set(sanitized)
+			}
+		}).
+		OnPaste(func(text string) bool { return filterYearDigits(text) != text }).
+		Placeholder(m.L(label) + " ...").
+		Invalid(func() bool { return value.Get() != "" && !validFilterYear(value.Get()) })
+	return input.Label(m.L(label)).Style(s.Grow(1), s.MinWidth(0))
 }
 
 func (m *Model) albumFilterOptions() mediaprovider.AlbumFilterOptions {
@@ -429,7 +469,7 @@ func (m *Model) resetFilters() {
 	m.extras.filterMinYear.Set("")
 	m.extras.filterMaxYear.Set("")
 	m.extras.filterFavorites.Set("all")
-	m.reloadRoute(m.route.Peek())
+	m.reloadFilter(m.route.Peek())
 }
 
 func (m *Model) showAlbumYears() bool {
@@ -857,6 +897,12 @@ func (m *Model) filterDialog() {
 		panel.Label(m.L("Album filters")).Style(s.Width(440), s.Padding(20))
 		mygoUI.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 			mygoUI.Text(m.L("Album filters")).Style(s.FontSize(22), s.FontWeight(s.Bold))
+			mygoUI.Show(m.serverPageSearchLoading, func() {
+				mygoUI.Row().Label("filter-loading").Style(s.Gap(8), s.Padding(12), s.Radius(8), s.Background(s.Palette.Surface), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					mygoUI.Spinner().Label(m.L("Loading")).Style(s.Width(20), s.Height(20))
+					mygoUI.Text(m.L("Loading")+"…").Style(s.FontSize(fyneSubHeadingSize), s.TextColor(s.Palette.TextMuted), s.NoWrap(true)).Label("filter-loading-message")
+				})
+			})
 			mygoUI.TextInput(m.extras.filterGenreQuery).Placeholder(m.L("Filter genres")).Label(m.L("Filter genres")).Style(s.Width(s.Fill))
 			mygoUI.Text(func() string {
 				return fmt.Sprintf("%d %s", len(m.extras.filterGenres.Get()), m.L("selected"))
@@ -872,8 +918,14 @@ func (m *Model) filterDialog() {
 				mygoUI.Button(m.L("Select all")).OnClick(func() { m.setVisibleGenres(true) })
 				mygoUI.Button(m.L("Unselect all")).OnClick(func() { m.setVisibleGenres(false) })
 			})
-			mygoUI.TextInput(m.extras.filterMinYear).Placeholder(m.L("Year (ascending)")).Label(m.L("Min year")).Style(s.Width(s.Fill))
-			mygoUI.TextInput(m.extras.filterMaxYear).Placeholder(m.L("Year (descending)")).Label(m.L("Max year")).Style(s.Width(s.Fill))
+			mygoUI.Row().Label("album-year-range").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				mygoUI.Text(m.L("Year label")).Style(mutedStyle, s.NoWrap(true)).Label("album-year-label")
+				m.filterYearInput(m.extras.filterMinYear, "from")
+				m.filterYearInput(m.extras.filterMaxYear, "to")
+			})
+			mygoUI.Show(func() bool { return !m.filterYearsValid() }, func() {
+				mygoUI.Text(m.L("Year must have four digits")).Style(s.FontSize(fyneSubTextSize), s.TextColor(s.Palette.Danger)).Label("filter-year-error")
+			})
 			mygoUI.Show(func() bool { return m.route.Peek() != routeFavorites }, func() {
 				mygoUI.SelectNamed(m.extras.filterFavorites, []string{"all", "favorite", "unfavorite"}, func(value string) string {
 					switch value {
@@ -889,9 +941,12 @@ func (m *Model) filterDialog() {
 			mygoUI.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				mygoUI.Button(m.L("Reset")).OnClick(m.resetFilters)
 				mygoUI.Button(m.L("Cancel")).OnClick(func() { m.extras.filterOpen.Set(false) })
-				mygoUI.PrimaryButton(m.L("Apply")).OnClick(func() {
+				mygoUI.PrimaryButton(m.L("Apply")).Disabled(func() bool { return !m.filterYearsValid() }).OnClick(func() {
+					if !m.filterYearsValid() {
+						return
+					}
 					m.extras.filterOpen.Set(false)
-					m.reloadRoute(m.route.Peek())
+					m.reloadFilter(m.route.Peek())
 				})
 			})
 		})
