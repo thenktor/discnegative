@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Added
+- Direct “Play random albums” button with up to 20 random albums from the server
+- Selection buttons for albums (up to 50) and tracks (up to 250)
+- Activity spinners for filter Apply/Reset and genre loading
+- Year range with “Year”, “from …” and “to …” plus four-digit validation
+
+### Changed
+- “Shuffle selection” now shuffles only the album order on the Albums page and keeps each album’s tracks together
+- Filter Apply/Reset clears the album list, selection, and scroll position before the new request
+- Year fields share one row and accept only four-digit numbers
+- Standardized German action labels and renamed “Play random” to “Play random tracks”
+
+### Fixed
+- “Shuffle selection” now uses the actually shuffled active queue, even when global shuffle is disabled
+- Filter spinner appears exactly once in the dialog or page content; duplicate genre requests are coalesced
+
+### Removed
+- Redundant “Play random” → “Tracks” menu item on the Albums page
+- “Play albums in order” setting in favor of the two selection buttons
+- Supersonic version history from the changelog
+
 ## [0.3.0-mygo] - 2026-12-28
 
 ### Added
@@ -15,7 +36,7 @@
 ### Changed
 - Replaced Fyne widgets with native MyGo widgets while retaining the backend, MPV playback, configuration, and translations
 - Server-backed searches keep loaded results visible until the server responds instead of prefiltering locally
-- Page search fields use "Search page"; German translation is "Durchsuche Seite"
+- Page search fields use "Search page" with localized labels
 - Album filter button uses filter.svg with an accent color while filters are active
 - Configuration writes are atomic and connection failures preserve existing server entries
 - Player, queue, lyrics, settings, and browsing layouts aligned with the Fyne original
