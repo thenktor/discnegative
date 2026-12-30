@@ -353,11 +353,6 @@ func (m *Model) loadRouteWithOptions(route string, opts streamOptions) {
 				return
 			}
 			topTracks, _ := server.GetTopTracks(artist.Artist, 20)
-			info, _ := server.GetArtistInfo(id)
-			var artistImage image.Image
-			if info != nil && info.ImageURL != "" {
-				artistImage, _ = m.App.ImageManager.FetchAndCacheArtistImage(id, info.ImageURL)
-			}
 			m.acceptLoad(route, generation, func() {
 				m.tracks.Set(tracks)
 				m.extras.topTracks.Set(topTracks)
@@ -367,11 +362,8 @@ func (m *Model) loadRouteWithOptions(route string, opts streamOptions) {
 				m.detailCoverID.Set(artist.CoverArtID)
 				m.detailKind.Set("artist")
 				m.extras.detailArtist.Set(&artist.Artist)
-				m.extras.detailArtistInfo.Set(info)
-				if artistImage != nil {
-					m.extras.detailArtistImage.Set(mygoUI.NewBitmap(artistImage))
-				}
 				m.extras.detailFavorite.Set(artist.Favorite)
+				go m.loadArtistInfo(route, generation, server, id)
 			})
 
 		case "playlist":
@@ -412,6 +404,24 @@ func (m *Model) loadRouteWithOptions(route string, opts streamOptions) {
 			m.failLoad(route, generation, fmt.Errorf("unknown route %q", route))
 		}
 	}()
+}
+
+func (m *Model) loadArtistInfo(route string, generation int, server mediaprovider.MediaProvider, artistID string) {
+	info, _ := server.GetArtistInfo(artistID)
+	var artistImage image.Image
+	if info != nil && info.ImageURL != "" {
+		artistImage, _ = m.App.ImageManager.FetchAndCacheArtistImage(artistID, info.ImageURL)
+	}
+	m.post(func() {
+		if generation != m.loadGeneration || m.route.Peek() != route {
+			return
+		}
+		m.extras.detailArtistInfo.Set(info)
+		if artistImage != nil {
+			m.extras.detailArtistImage.Set(mygoUI.NewBitmap(artistImage))
+		}
+		m.savePageState(route)
+	})
 }
 
 func playlistCoverID(playlist *mediaprovider.PlaylistWithTracks) string {

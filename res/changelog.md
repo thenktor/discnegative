@@ -15,6 +15,8 @@
 - Standardized German action labels and renamed “Play random” to “Play random tracks”
 
 ### Fixed
+- Artist discography, tracks, and top tracks are published before biography and artwork
+- Artist info and artwork load independently, and stale responses are discarded after navigation
 - “Shuffle selection” now uses the actually shuffled active queue, even when global shuffle is disabled
 - Filter spinner appears exactly once in the dialog or page content; duplicate genre requests are coalesced
 
